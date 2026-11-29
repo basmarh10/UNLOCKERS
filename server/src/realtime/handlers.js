@@ -10,7 +10,8 @@
  * - `<code>:screen` : les écrans seulement → game:state (contient les vues écran de tous les modules).
  * Chaque téléphone reçoit son propre `player:view`, envoyé socket par socket.
  */
-import { ERROR_CODES, EVENTS, GAME_STATUS } from '@unlockers/shared';
+import { ACTION_RESULT, ERROR_CODES, EVENTS, GAME_STATUS } from '@unlockers/shared';
+import { GAME_EVENT } from '../db/store.js';
 import { errorPayload } from '../errors.js';
 import { Game } from '../game/Game.js';
 import {
@@ -87,6 +88,8 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     io.to(room.code).emit(EVENTS.GAME_OVER, room.game.over);
     broadcastGame(room);
     store.saveGame(room);
+    store.saveModules(room);
+    store.logEvent(room, GAME_EVENT.OVER, room.game.over);
   };
 
   /** Démarre le chrono de la salle : game:tick chaque seconde, game:over à 0. */
@@ -147,6 +150,11 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       data.playerId = player.playerId;
       socket.join(room.code);
       store.savePlayer(room, player);
+      store.logEvent(
+        room,
+        result.reconnected ? GAME_EVENT.PLAYER_RECONNECTED : GAME_EVENT.PLAYER_JOINED,
+        { slot: player.slot, nickname: player.nickname },
+      );
 
       socket.emit(EVENTS.PLAYER_JOINED, { playerId: player.playerId, slot: player.slot });
       broadcastLobby(room);
@@ -169,6 +177,12 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
 
       room.game = game;
       store.saveGame(room);
+      store.saveModules(room);
+      store.logEvent(room, GAME_EVENT.STARTED, {
+        seed: game.seed,
+        slots: game.slots,
+        modules: game.modules.map((m) => m.id),
+      });
       broadcastLobby(room); // canStart repasse à false
       broadcastGame(room);
       startTimer(room);
@@ -204,6 +218,18 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
         slot: player.slot,
         result: outcome.result,
       });
+      // Moments clés seulement : une erreur ou un module résolu (pas chaque appui de bouton)
+      if (outcome.result !== ACTION_RESULT.OK) {
+        store.saveGame(room);
+        store.saveModules(room);
+        store.logEvent(
+          room,
+          outcome.result === ACTION_RESULT.SOLVED
+            ? GAME_EVENT.MODULE_SOLVED
+            : GAME_EVENT.MODULE_ERROR,
+          { moduleId, slot: player.slot, errors: game.errors },
+        );
+      }
       if (game.over) endGame(room);
       else broadcastGame(room);
     });
@@ -214,6 +240,7 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       const player = room?.disconnect(data.playerId);
       if (!room || !player) return;
       store.savePlayer(room, player);
+      store.logEvent(room, GAME_EVENT.PLAYER_DISCONNECTED, { slot: player.slot });
       broadcastLobby(room);
       // En partie, l'écran affiche le joueur déconnecté (pause et redistribution : S4)
       if (room.game) io.to(screenRoom(room.code)).emit(EVENTS.GAME_STATE, room.game.gameState());
