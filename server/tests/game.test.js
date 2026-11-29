@@ -150,6 +150,22 @@ describe('Game', () => {
       expect(game.errors).toBe(0);
     });
 
+    it('handleAction reçoit les places présentes (copie) en 4e argument', () => {
+      const module = game.moduleById(game.focusedModuleId);
+      const calls = [];
+      const original = module.definition.handleAction;
+      module.definition = {
+        ...module.definition,
+        handleAction: (state, slot, action, slots) => {
+          calls.push(slots);
+          return original(state, slot, action);
+        },
+      };
+      game.act('P1', module.id, { type: 'noop' });
+      expect(calls).toEqual([['P1', 'P2']]);
+      expect(calls[0]).not.toBe(game.slots);
+    });
+
     it('mauvaise réponse : +1 erreur', () => {
       const wrong = (focusedSecret() + 1) % 10;
       expect(game.act('P2', game.focusedModuleId, { type: 'guess', value: wrong })).toEqual({
