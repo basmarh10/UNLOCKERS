@@ -9,5 +9,10 @@
  * ⚠️ Ce fichier n'importe que la partie serveur : il ne doit jamais être embarqué côté client.
  */
 
+import telegramConfig from './telegram/config.json' with { type: 'json' };
+import telegramServer from './telegram/server.js';
+
 /** @type {Array<{ config: import('@unlockers/shared/types.js').ModuleConfig, server: import('@unlockers/shared/types.js').ModuleDefinition }>} */
-export const modules = [];
+export const modules = [
+  { config: telegramConfig, server: telegramServer }, // module 3 (Basma)
+];

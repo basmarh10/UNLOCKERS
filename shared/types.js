@@ -223,8 +223,10 @@
  *   Ce que voit le joueur `slot` (doit marcher pour 2, 3 ou 4 joueurs).
  * @property {(state: S) => unknown} screenView
  *   Ce que voit l'écran commun.
- * @property {(state: S, slot: Slot, action: unknown) => ModuleActionOutcome<S>} handleAction
- *   Traite l'action d'un joueur.
+ * @property {(state: S, slot: Slot, action: unknown, slots?: Slot[]) => ModuleActionOutcome<S>} handleAction
+ *   Traite l'action d'un joueur. `slots` = places présentes (comme pour `viewFor`), pour savoir
+ *   qui tient les contrôles après une redistribution. Lever une exception = action refusée
+ *   (`INVALID_ACTION`, aucune erreur comptée).
  */
 
 export {};

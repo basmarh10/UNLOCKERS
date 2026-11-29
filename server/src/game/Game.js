@@ -36,6 +36,7 @@ import { createRng, randomSeed } from './rng.js';
  * @property {boolean} isFinal
  * @property {ModuleStatus} status
  * @property {any} state      État renvoyé par `setup` puis `handleAction`
+ * @property {number | null} solvedAt  Moment de la résolution (ms), pour la sauvegarde
  * @property {ModuleEntry['server']} definition
  */
 
@@ -77,6 +78,10 @@ export class Game {
     this.slots = [];
     /** @type {import('@unlockers/shared/types.js').GameOverPayload | null} */
     this.over = null;
+    /** Horodatages (ms) du lancement et de la fin, pour la sauvegarde. @type {number | null} */
+    this.startedAt = null;
+    /** @type {number | null} */
+    this.endedAt = null;
   }
 
   get isPlaying() {
@@ -112,11 +117,14 @@ export class Game {
       isFinal: config.isFinal,
       status: config.isFinal ? MODULE_STATUS.LOCKED : MODULE_STATUS.ACTIVE,
       state: server.setup({ slots: [...this.slots], rng }),
+      solvedAt: null,
       definition: server,
     }));
     this.timeLeft = this.rules.durationSeconds;
     this.errors = 0;
     this.over = null;
+    this.startedAt = this.now();
+    this.endedAt = null;
     this.lastFocusAt = -Infinity;
     this.focusedModuleId = this.nextActiveModuleId();
     this.room.status = GAME_STATUS.PLAYING;
@@ -167,7 +175,7 @@ export class Game {
 
     let outcome;
     try {
-      outcome = module.definition.handleAction(module.state, slot, action);
+      outcome = module.definition.handleAction(module.state, slot, action, [...this.slots]);
     } catch {
       // Le module refuse l'action (mal formée, mauvaise place…) : pas d'erreur comptée.
       return { ok: false, code: ERROR_CODES.INVALID_ACTION };
@@ -207,6 +215,7 @@ export class Game {
    */
   solve(module) {
     module.status = MODULE_STATUS.SOLVED;
+    module.solvedAt = this.now();
     const regular = this.modules.filter((m) => !m.isFinal);
     const final = this.modules.find((m) => m.isFinal);
     const regularDone = regular.every((m) => m.status === MODULE_STATUS.SOLVED);
@@ -233,6 +242,7 @@ export class Game {
   finish(result, reason) {
     if (this.over) return;
     this.room.status = result === GAME_RESULT.WON ? GAME_STATUS.WON : GAME_STATUS.LOST;
+    this.endedAt = this.now();
     this.over = {
       result,
       reason,
