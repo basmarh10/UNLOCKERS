@@ -4,7 +4,17 @@
   "private": true,
   "description": "Page téléphone HTML/CSS/JS + Vite (Alan)",
   "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
-    "@unlockers/shared": "*"
+    "@unlockers/modules": "*",
+    "@unlockers/shared": "*",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
   }
 }
