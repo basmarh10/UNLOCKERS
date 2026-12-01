@@ -146,16 +146,17 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       if (game.isPaused) return; // chrono gelé pendant une pause
       const ended = game.tick();
       io.to(room.code).emit(EVENTS.GAME_TICK, { timeLeft: game.timeLeft });
-      // Résultats produits par le chrono d'un module (ex. coffre-fort ouvert après 3 s)
+      // Résultats produits par le chrono d'un module (ex. coffre-fort ouvert après 3 s).
+      // Un `ok` (compte à rebours qui avance) ne passe que par game:state / player:view :
+      // pas de module:result, sinon animations et vibrations à chaque seconde.
       for (const { moduleId, result } of game.tickResults) {
+        if (result === ACTION_RESULT.OK) continue;
         io.to(room.code).emit(EVENTS.MODULE_RESULT, { moduleId, slot: null, result });
-        if (result !== ACTION_RESULT.OK) {
-          store.logEvent(
-            room,
-            result === ACTION_RESULT.SOLVED ? GAME_EVENT.MODULE_SOLVED : GAME_EVENT.MODULE_ERROR,
-            { moduleId, slot: null, errors: game.errors },
-          );
-        }
+        store.logEvent(
+          room,
+          result === ACTION_RESULT.SOLVED ? GAME_EVENT.MODULE_SOLVED : GAME_EVENT.MODULE_ERROR,
+          { moduleId, slot: null, errors: game.errors },
+        );
       }
       if (ended) endGame(room);
       else if (game.tickResults.length > 0) {
