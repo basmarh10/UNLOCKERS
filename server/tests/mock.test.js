@@ -4,7 +4,7 @@ import request from 'supertest';
 import { EVENTS, isValidRoomCode } from '@unlockers/shared';
 import { createMockServer } from '../mock/mockServer.js';
 import { SCENARIOS } from '../mock/scenarios.js';
-import { once, startTestServer, waitForLobby } from './helpers.js';
+import { once, startTestServer, waitFor as waitUntil, waitForLobby } from './helpers.js';
 
 /** Démarre le mock en accéléré (×200) : une seconde de jeu = 5 ms. */
 const startMock = (options = {}) =>
@@ -200,7 +200,7 @@ describe('mock-server', () => {
     const screen = await mock.client();
     screen.emit(EVENTS.SCREEN_JOIN, { code: 'TEST' });
     await waitFor(screen, EVENTS.LOBBY_UPDATE);
-    const state = waitFor(screen, EVENTS.GAME_STATE);
+    const state = waitUntil(screen, EVENTS.GAME_STATE, (s) => s.status === 'playing', 3000);
     const lobby = waitFor(screen, EVENTS.LOBBY_UPDATE);
     screen.emit(EVENTS.GAME_RESTART, {});
     expect(await state).toMatchObject({ status: 'playing', errors: 0, paused: [] });

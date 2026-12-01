@@ -149,7 +149,7 @@
  * @typedef {object} ModuleResultPayload
  * @property {string} moduleId
  * @property {Slot | null} slot  Place qui a agi ; `null` si le résultat vient du chrono du serveur
- *   (ex. coffre-fort ouvert après 3 s de maintien simultané)
+ *   (ex. coffre-fort ouvert après 3 s de maintien simultané ; seulement `solved` ou `error`)
  * @property {ActionResult} result
  */
 
