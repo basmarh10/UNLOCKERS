@@ -1,0 +1,22 @@
+# Déploiement Render (Blueprint) : un seul service Node qui sert l'écran (/), le téléphone
+# (/play), l'API (/api) et Socket.IO. Mode d'emploi : docs/DEPLOIEMENT.md.
+services:
+  - type: web
+    name: unlockers
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    # --include=dev : Vite (dépendance de dev de l'écran et du téléphone) sert au build
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      # SQLite sur le disque du conteneur : remis à zéro à chaque déploiement (offre gratuite)
+      - key: DB_FILE
+        value: ./data/unlockers.db
