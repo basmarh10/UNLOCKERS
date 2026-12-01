@@ -8,6 +8,8 @@
  *
  * ⚠️ Ce fichier n'importe que la partie serveur : il ne doit jamais être embarqué côté client.
  */
+import pharmacyConfig from './pharmacy/config.json' with { type: 'json' };
+import pharmacyServer from './pharmacy/server.js';
 
 /** @type {Array<{ config: import('@unlockers/shared/types.js').ModuleConfig, server: import('@unlockers/shared/types.js').ModuleDefinition }>} */
-export const modules = [];
+export const modules = [{ config: pharmacyConfig, server: pharmacyServer }];

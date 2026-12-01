@@ -1,0 +1,7 @@
+{
+  "id": "pharmacy",
+  "name": "La pharmacie",
+  "minPlayers": 2,
+  "maxPlayers": 4,
+  "isFinal": false
+}
