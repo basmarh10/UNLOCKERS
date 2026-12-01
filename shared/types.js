@@ -117,6 +117,14 @@
  * @property {string | null} focusedModuleId
  * @property {ScreenModule[]} modules
  * @property {PublicPlayer[]} players
+ * @property {PausedSlot[]} paused  Joueurs déconnectés qu'on attend (vide = la partie tourne)
+ */
+
+/**
+ * Un joueur déconnecté pendant la partie, qu'on attend avant de redistribuer ses infos.
+ * @typedef {object} PausedSlot
+ * @property {Slot} slot
+ * @property {number} resumeDeadline  Horodatage (ms, epoch) au-delà duquel la partie reprend sans lui
  */
 
 /**
@@ -133,13 +141,15 @@
  * @property {string | null} focusedModuleId
  * @property {ModuleSummary[]} modules
  * @property {unknown} view  Résultat de `viewFor(state, slot, slots)` du module en focus
+ * @property {boolean} paused  `true` pendant une pause (déconnexion) : actions refusées
  */
 
 /**
  * `module:result` (à tous).
  * @typedef {object} ModuleResultPayload
  * @property {string} moduleId
- * @property {Slot} slot
+ * @property {Slot | null} slot  Place qui a agi ; `null` si le résultat vient du chrono du serveur
+ *   (ex. coffre-fort ouvert après 3 s de maintien simultané)
  * @property {ActionResult} result
  */
 
@@ -227,6 +237,14 @@
  *   Traite l'action d'un joueur. `slots` = places présentes (comme pour `viewFor`), pour savoir
  *   qui tient les contrôles après une redistribution. Lever une exception = action refusée
  *   (`INVALID_ACTION`, aucune erreur comptée).
+ * @property {(state: S, slots: Slot[]) => ModuleActionOutcome<S> | null} [tick]
+ *   Optionnel. Appelé à chaque seconde de chrono (jamais pendant une pause) pour les modules
+ *   actifs qui ont besoin du temps (ex. maintien de 3 s du coffre-fort). Renvoie `null` si
+ *   rien n'a changé, sinon `{ result, state }` comme `handleAction` (`ok` = l'état a changé).
+ * @property {(state: S, slots: Slot[], rng: Rng) => S} [redistribute]
+ *   Optionnel. Appelé quand un joueur part pour de bon (60 s sans retour) avec les places
+ *   restantes. Inutile si `viewFor` / `handleAction` se basent déjà sur `slots` ; sert aux
+ *   modules dont l'état dépend des places (ex. un anneau par joueur dans le coffre-fort).
  */
 
 export {};

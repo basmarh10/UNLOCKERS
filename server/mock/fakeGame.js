@@ -27,6 +27,8 @@ export class FakeGame {
     this.errors = 0;
     this.maxErrors = DEFAULT_RULES.maxErrors;
     this.paused = false;
+    /** Joueurs attendus pendant la pause (pour `game:state.paused`). @type {{ slot: import('@unlockers/shared/types.js').Slot, resumeDeadline: number }[]} */
+    this.waitingFor = [];
     /** @type {string} */
     this.focusedModuleId = MOCK_MODULES[0].id;
     /** @type {{ id: string, name: string, isFinal: boolean, status: import('@unlockers/shared/types.js').ModuleStatus }[]} */
@@ -124,6 +126,7 @@ export class FakeGame {
         view: { name: m.name, focused: m.id === this.focusedModuleId },
       })),
       players: this.room.publicPlayers(),
+      paused: this.waitingFor.map((w) => ({ ...w })),
     };
   }
 
@@ -145,6 +148,7 @@ export class FakeGame {
         hint: `Indice de ${slot} pour « ${module?.name} »`,
         controls: ['ok', 'error', 'solve'],
       },
+      paused: this.paused,
     };
   }
 }

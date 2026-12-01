@@ -4,6 +4,10 @@
  *
  *   LOBBY ──start()──> PLAYING ──> WON | LOST
  *
+ * Pendant PLAYING, une déconnexion met la partie en pause (`pause`) : chrono, actions et
+ * focus sont gelés jusqu'au retour du joueur (`playerBack`) ou à son départ définitif
+ * (`dropSlot`, ses infos sont redistribuées aux places restantes).
+ *
  * Cette classe ne connaît pas Socket.IO : elle applique les règles et renvoie des
  * résultats ; `realtime/handlers.js` se charge de diffuser. Le serveur fait autorité :
  * toute action est validée ici, jamais côté client.
@@ -12,6 +16,7 @@
  */
 import {
   ACTION_RESULT,
+  DEFAULT_RULES,
   END_REASON,
   ERROR_CODES,
   GAME_RESULT,
@@ -46,6 +51,12 @@ import { createRng, randomSeed } from './rng.js';
  * @property {number} maxErrors
  * @property {number} regularModuleCount
  * @property {number} focusCooldownMs
+ * @property {number} [reconnectGraceMs] délai pour revenir après une déconnexion (60 s)
+ */
+
+/**
+ * Résultat produit par le chrono d'un module (hook `tick`), à diffuser en `module:result`.
+ * @typedef {{ moduleId: string, result: import('@unlockers/shared/types.js').ActionResult }} TickResult
  */
 
 /** @typedef {{ ok: false, code: ErrorCode }} Refusal */
@@ -82,6 +93,19 @@ export class Game {
     this.startedAt = null;
     /** @type {number | null} */
     this.endedAt = null;
+    /** Aléatoire de la partie (créé au lancement, réutilisé pour la redistribution). */
+    this.rng = createRng(seed);
+    /** Joueurs déconnectés qu'on attend : place → échéance (ms). @type {Map<Slot, number>} */
+    this.waitingFor = new Map();
+    /** Résultats produits par les modules lors du dernier `tick()`. @type {TickResult[]} */
+    this.tickResults = [];
+    /** Des infos ont été redistribuées depuis le début de la pause en cours (`game:resumed`). */
+    this.redistributedInPause = false;
+  }
+
+  /** La partie est en pause : au moins un joueur déconnecté qu'on attend encore. */
+  get isPaused() {
+    return this.waitingFor.size > 0;
   }
 
   get isPlaying() {
@@ -107,6 +131,8 @@ export class Game {
     if (players.length < MIN_PLAYERS) return { ok: false, code: ERROR_CODES.NOT_ENOUGH_PLAYERS };
 
     const rng = createRng(this.seed);
+    this.rng = rng;
+    this.waitingFor.clear();
     this.slots = players.map((p) => p.slot);
     this.modules = pickModules(this.registry, {
       playerCount: this.slots.length,
@@ -120,6 +146,10 @@ export class Game {
       solvedAt: null,
       definition: server,
     }));
+    // Aucun module normal disponible (début du projet, tests) : le final est jouable tout de suite
+    if (this.modules.every((m) => m.isFinal)) {
+      for (const m of this.modules) m.status = MODULE_STATUS.ACTIVE;
+    }
     this.timeLeft = this.rules.durationSeconds;
     this.errors = 0;
     this.over = null;
@@ -138,7 +168,7 @@ export class Game {
    * @returns {{ ok: true, changed: boolean } | Refusal}
    */
   focus(_slot, moduleId) {
-    if (!this.isPlaying) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
+    if (!this.isPlaying || this.isPaused) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     const module = this.moduleById(moduleId);
     if (!module) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     if (module.status === MODULE_STATUS.LOCKED)
@@ -164,7 +194,8 @@ export class Game {
    * @returns {{ ok: true, result: import('@unlockers/shared/types.js').ActionResult } | Refusal}
    */
   act(slot, moduleId, action) {
-    if (!this.isPlaying) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
+    if (!this.isPlaying || this.isPaused) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
+    if (!this.slots.includes(slot)) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     const module = this.moduleById(moduleId);
     if (!module) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     if (module.status === MODULE_STATUS.LOCKED)
@@ -185,7 +216,16 @@ export class Game {
       return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     }
     module.state = state;
+    this.applyResult(module, result);
+    return { ok: true, result };
+  }
 
+  /**
+   * Conséquences d'un résultat sur la partie : erreur comptée, module résolu.
+   * @param {GameModule} module
+   * @param {import('@unlockers/shared/types.js').ActionResult} result
+   */
+  applyResult(module, result) {
     if (result === ACTION_RESULT.ERROR) {
       this.errors += 1;
       if (this.errors >= this.rules.maxErrors) {
@@ -194,19 +234,101 @@ export class Game {
     } else if (result === ACTION_RESULT.SOLVED) {
       this.solve(module);
     }
-    return { ok: true, result };
   }
 
   /**
-   * Une seconde passe. Renvoie `true` si cette seconde termine la partie (chrono à 0).
+   * Une seconde passe (rien pendant une pause). Les modules qui ont un hook `tick` sont
+   * appelés ; leurs résultats sont dans `tickResults`. Renvoie `true` si cette seconde
+   * termine la partie (chrono à 0, ou module final résolu par son chrono).
    * @returns {boolean}
    */
   tick() {
-    if (!this.isPlaying) return false;
+    this.tickResults = [];
+    if (!this.isPlaying || this.isPaused) return false;
     this.timeLeft = Math.max(0, this.timeLeft - 1);
+    this.tickModules();
+    if (this.over) return true;
     if (this.timeLeft > 0) return false;
     this.finish(GAME_RESULT.LOST, END_REASON.TIME_UP);
     return true;
+  }
+
+  /** Appelle le hook `tick` des modules actifs (ex. maintien de 3 s du coffre-fort). */
+  tickModules() {
+    for (const module of this.modules) {
+      if (this.over) return;
+      if (module.status !== MODULE_STATUS.ACTIVE || !module.definition.tick) continue;
+      let outcome;
+      try {
+        outcome = module.definition.tick(module.state, [...this.slots]);
+      } catch (err) {
+        console.error(`[game] tick du module ${module.id} a échoué :`, err);
+        continue;
+      }
+      if (!outcome || !Object.values(ACTION_RESULT).includes(outcome.result)) continue;
+      module.state = outcome.state;
+      this.tickResults.push({ moduleId: module.id, result: outcome.result });
+      this.applyResult(module, outcome.result);
+    }
+  }
+
+  // ─── Déconnexions ───────────────────────────────────────────────────────────
+
+  /**
+   * Un joueur de la partie se déconnecte : pause jusqu'à son retour ou l'échéance.
+   * @param {Slot} slot
+   * @returns {number | null} échéance (ms), ou `null` si rien à faire (pas en partie, place inconnue)
+   */
+  pause(slot) {
+    if (!this.isPlaying || !this.slots.includes(slot)) return null;
+    if (!this.isPaused) this.redistributedInPause = false;
+    const deadline = this.now() + (this.rules.reconnectGraceMs ?? DEFAULT_RULES.reconnectGraceMs);
+    this.waitingFor.set(slot, deadline);
+    return deadline;
+  }
+
+  /**
+   * Le joueur revient à temps.
+   * @param {Slot} slot
+   * @returns {boolean} `true` si la partie reprend (plus personne à attendre)
+   */
+  playerBack(slot) {
+    if (!this.waitingFor.delete(slot)) return false;
+    return this.isPlaying && !this.isPaused;
+  }
+
+  /**
+   * Le joueur n'est pas revenu à temps : on continue sans lui, ses infos sont redistribuées
+   * aux places restantes. Moins de 2 places → défaite.
+   * @param {Slot} slot
+   * @returns {{ resumed: boolean }} `resumed` : la partie repart (plus personne à attendre)
+   */
+  dropSlot(slot) {
+    this.waitingFor.delete(slot);
+    if (!this.isPlaying || !this.slots.includes(slot)) return { resumed: false };
+    this.slots = this.slots.filter((s) => s !== slot);
+    if (this.slots.length < MIN_PLAYERS) {
+      this.waitingFor.clear();
+      this.finish(GAME_RESULT.LOST, END_REASON.NOT_ENOUGH_PLAYERS);
+      return { resumed: false };
+    }
+    this.redistributedInPause = true;
+    for (const module of this.modules) {
+      if (module.status === MODULE_STATUS.SOLVED || !module.definition.redistribute) continue;
+      try {
+        module.state = module.definition.redistribute(module.state, [...this.slots], this.rng);
+      } catch (err) {
+        console.error(`[game] redistribution du module ${module.id} a échoué :`, err);
+      }
+    }
+    return { resumed: !this.isPaused };
+  }
+
+  /** Joueurs attendus, pour `game:state`. */
+  pausedSlots() {
+    return [...this.waitingFor.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([slot, resumeDeadline]) => ({ slot, resumeDeadline }));
   }
 
   /**
@@ -241,6 +363,7 @@ export class Game {
    */
   finish(result, reason) {
     if (this.over) return;
+    this.waitingFor.clear();
     this.room.status = result === GAME_RESULT.WON ? GAME_STATUS.WON : GAME_STATUS.LOST;
     this.endedAt = this.now();
     this.over = {
@@ -268,6 +391,7 @@ export class Game {
         view: m.definition.screenView(m.state),
       })),
       players: this.room.publicPlayers(),
+      paused: this.pausedSlots(),
     };
   }
 
@@ -282,7 +406,11 @@ export class Game {
       status: this.room.status,
       focusedModuleId: this.focusedModuleId,
       modules: this.modules.map(({ id, status }) => ({ id, status })),
-      view: focused ? focused.definition.viewFor(focused.state, slot, [...this.slots]) : null,
+      view:
+        focused && this.slots.includes(slot)
+          ? focused.definition.viewFor(focused.state, slot, [...this.slots])
+          : null,
+      paused: this.isPaused,
     };
   }
 }
