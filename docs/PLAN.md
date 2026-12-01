@@ -373,5 +373,5 @@ Le **rapport et le PowerPoint** démarrent dès le S3 (plan du rapport, captures
 
 - Mécaniques des 4 modules et du module final (Alan + équipe, S0-S1).
 - Direction artistique de l'écran commun (Sara + équipe, S1).
-- Hébergement final : Render ou Railway (Basma, S4).
+- ~~Hébergement final : Render ou Railway (Basma, S4).~~ **Render** (offre gratuite, `render.yaml`), voir [DEPLOIEMENT.md](DEPLOIEMENT.md).
 - Consignes exactes du rapport et de la soutenance (à récupérer auprès du prof).
