@@ -13,6 +13,12 @@ export const GAME_EVENT = Object.freeze({
   PLAYER_JOINED: 'player_joined',
   PLAYER_RECONNECTED: 'player_reconnected',
   PLAYER_DISCONNECTED: 'player_disconnected',
+  /** Joueur pas revenu dans les 60 s : retiré, ses infos redistribuées. */
+  PLAYER_DROPPED: 'player_dropped',
+  PAUSED: 'game_paused',
+  RESUMED: 'game_resumed',
+  /** « Rejouer » : `payload.previous` = résultat de la manche précédente. */
+  RESTARTED: 'game_restarted',
   STARTED: 'game_started',
   MODULE_ERROR: 'module_error',
   MODULE_SOLVED: 'module_solved',

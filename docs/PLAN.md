@@ -59,7 +59,7 @@ LOBBY ──(bouton « Lancer » sur l'écran, ≥ 2 joueurs)──> PLAYING ─
 1. **Accueil** : l'écran commun crée une partie et affiche le code (4 caractères) et le QR code.
 2. **Lobby** : les joueurs rejoignent depuis `/play` (QR code ou saisie du code) et choisissent un pseudo. L'écran affiche la liste en direct. Le bouton **« Lancer »** est actif dès **2 joueurs**. Maximum **4 joueurs**.
 3. **Partie** : le serveur génère les modules et envoie à chaque téléphone sa propre vue. Le chrono démarre.
-4. **Fin** : l'écran affiche victoire ou défaite, le temps et les erreurs. Le bouton **« Rejouer »** relance une partie avec **la même salle et les mêmes joueurs**, et de nouveaux modules générés.
+4. **Fin** : l'écran affiche victoire ou défaite, le temps et les erreurs. Le bouton **« Rejouer »** relance une partie avec **la même salle et les mêmes joueurs**, et de nouveaux modules générés. Les joueurs déconnectés libèrent leur place ; s'il reste moins de 2 joueurs, on revient au lobby.
 
 Après le lancement, plus personne ne peut rejoindre la partie, sauf un joueur qui se **reconnecte** à sa place.
 
@@ -199,7 +199,13 @@ export default {
   screenView(state) { return view },
 
   /** Action d'un joueur. */
-  handleAction(state, slot, action) { return { result: 'ok' | 'error' | 'solved', state } },
+  handleAction(state, slot, action, slots) { return { result: 'ok' | 'error' | 'solved', state } },
+
+  /** Optionnel : appelé chaque seconde de chrono (jamais en pause). null = rien n'a changé. */
+  tick(state, slots) { return null | { result, state } },
+
+  /** Optionnel : un joueur est parti pour de bon, `slots` = places restantes. */
+  redistribute(state, slots, rng) { return state },
 }
 ```
 
@@ -248,9 +254,9 @@ export default {
 |---|---|---|---|
 | `player:joined` | le téléphone | `{ playerId, slot }` | Confirme la place (à stocker pour la reconnexion) |
 | `lobby:update` | tous | `{ players: [{ slot, nickname, connected }], canStart }` | Lobby en direct |
-| `game:state` | écran | `{ status, timeLeft, errors, maxErrors, focusedModuleId, modules: [{ id, status, view }], players }` | État complet pour l'écran |
-| `player:view` | chaque téléphone | `{ status, focusedModuleId, modules: [{ id, status }], view }` | Vue propre à ce joueur pour le module en focus |
-| `module:result` | tous | `{ moduleId, slot, result }` | Pour les animations et les vibrations |
+| `game:state` | écran | `{ status, timeLeft, errors, maxErrors, focusedModuleId, modules: [{ id, status, view }], players, paused: [{ slot, resumeDeadline }] }` | État complet pour l'écran (`paused` vide = la partie tourne) |
+| `player:view` | chaque téléphone | `{ status, focusedModuleId, modules: [{ id, status }], view, paused }` | Vue propre à ce joueur pour le module en focus (`paused: true` = actions refusées) |
+| `module:result` | tous | `{ moduleId, slot, result }` | Pour les animations et les vibrations (`slot: null` si le résultat vient du chrono du serveur, ex. coffre-fort) |
 | `game:tick` | tous | `{ timeLeft }` | Chrono, une fois par seconde |
 | `game:paused` | tous | `{ reason: 'player_disconnected', slot, resumeDeadline }` | Pause sur déconnexion |
 | `game:resumed` | tous | `{ redistributed: boolean }` | Reprise (joueur revenu ou infos redistribuées) |

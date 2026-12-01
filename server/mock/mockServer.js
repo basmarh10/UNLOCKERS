@@ -207,10 +207,12 @@ export function createMockServer({
         const player = playerAt(room, step.slot);
         if (player) player.connected = false;
         game.paused = true;
+        const resumeDeadline = Date.now() + seconds(DEFAULT_RULES.reconnectGraceMs / 1000);
+        game.waitingFor = [{ slot: step.slot, resumeDeadline }];
         io.to(room.code).emit(EVENTS.GAME_PAUSED, {
           reason: PAUSE_REASON.PLAYER_DISCONNECTED,
           slot: step.slot,
-          resumeDeadline: Date.now() + seconds(DEFAULT_RULES.reconnectGraceMs / 1000),
+          resumeDeadline,
         });
         broadcastState(room);
         break;
@@ -220,6 +222,7 @@ export function createMockServer({
         const player = playerAt(room, step.slot);
         if (player && step.type === 'reconnect') player.connected = true;
         game.paused = false;
+        game.waitingFor = [];
         io.to(room.code).emit(EVENTS.GAME_RESUMED, { redistributed: step.type === 'redistribute' });
         broadcastState(room);
         break;
@@ -287,9 +290,14 @@ export function createMockServer({
       const room = currentRoom();
       if (!room || data.role !== 'screen') return fail(ERROR_CODES.GAME_NOT_FOUND);
       const session = sessionOf(room);
+      if (room.status === GAME_STATUS.PLAYING) return fail(ERROR_CODES.GAME_STARTED);
       clearTimers(session);
       session.game = null;
       room.status = GAME_STATUS.LOBBY;
+      // Comme le vrai serveur : on relance tout de suite avec les mêmes joueurs (≥ 2),
+      // sinon on reste au lobby.
+      const connected = room.publicPlayers().filter((p) => p.connected).length;
+      if (connected >= MIN_PLAYERS) startGame(room);
       broadcastLobby(room);
     });
 
