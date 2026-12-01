@@ -11,8 +11,11 @@
 
 import telegramConfig from './telegram/config.json' with { type: 'json' };
 import telegramServer from './telegram/server.js';
+import vaultConfig from './vault/config.json' with { type: 'json' };
+import vaultServer from './vault/server.js';
 
 /** @type {Array<{ config: import('@unlockers/shared/types.js').ModuleConfig, server: import('@unlockers/shared/types.js').ModuleDefinition }>} */
 export const modules = [
   { config: telegramConfig, server: telegramServer }, // module 3 (Basma)
+  { config: vaultConfig, server: vaultServer }, // module final (les 3)
 ];
