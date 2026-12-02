@@ -8,12 +8,25 @@
  * comme le fera la vraie coquille de Sara dans screen/. À supprimer quand elle sera livrée.
  * Phaser est chargé par dev.html depuis un CDN (aucune dépendance ajoutée au projet).
  */
-import pharmacyScreen from '@unlockers/modules/pharmacy/screen.js';
+import { MODULE_NAMES } from './modules.js';
 
-/** Rendu écran de chaque module (`modules/<id>/screen.js`). */
-const SCREENS = { pharmacy: pharmacyScreen };
-/** Titre affiché pour chaque module (lore : docs/lore.md). */
+/** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
+/** @type {Record<string, any>} */
+const screenFiles = import.meta.glob('../../modules/*/screen.js', { eager: true });
+/** @type {Record<string, { render: Function, onResult?: Function }>} */
+const SCREENS = {};
+for (const [path, mod] of Object.entries(screenFiles)) {
+  const render = mod.render ?? mod.default?.render;
+  const onResult = mod.onResult ?? mod.default?.onResult;
+  if (typeof render === 'function') SCREENS[path.split('/').at(-2) ?? path] = { render, onResult };
+}
+/** Titre de l'acte pour les modules du lore (docs/lore.md), sinon le nom du module. */
 const TITLES = { pharmacy: 'ACTE I  ·  LE PATIENT DE LA CHAMBRE 12' };
+/**
+ * Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran.
+ * Le télégramme (Basma) fait 520 × 260 : on le centre.
+ */
+const OFFSETS = { telegram: { x: 220, y: 150 } };
 const ENDINGS = {
   won: {
     title: 'ANOMALIE NEUTRALISÉE',
@@ -119,6 +132,32 @@ class StageScene extends Phaser.Scene {
   }
 }
 
+/**
+ * Objets Phaser créés par chaque module. Les modules ne suivent pas tous la même
+ * convention de conteneur : on repère simplement ce que leur render() ajoute à la scène.
+ * @type {Map<string, Set<any>>}
+ */
+const owned = new Map();
+
+/**
+ * @param {string} id
+ * @param {any} view
+ */
+function renderModule(id, view) {
+  const before = new Set(scene.children.list);
+  SCREENS[id].render(scene, view);
+  const objects = owned.get(id) ?? new Set();
+  const offset = OFFSETS[id];
+  for (const obj of scene.children.list) {
+    if (before.has(obj)) continue;
+    objects.add(obj);
+    obj.setDepth?.(scene.moduleDepth);
+    if (offset) obj.setPosition?.(obj.x + offset.x, obj.y + offset.y);
+  }
+  for (const obj of objects) if (!obj.scene) objects.delete(obj); // détruits par le module
+  owned.set(id, objects);
+}
+
 /** Applique le dernier état reçu (HUD, module en focus, fin). */
 function apply() {
   if (!scene || !latest.state) return;
@@ -134,12 +173,17 @@ function apply() {
 
   const module =
     s.modules.find((/** @type {any} */ m) => m.id === s.focusedModuleId) ?? s.modules.at(-1);
-  scene.title.setText(module ? (TITLES[module.id] ?? module.id.toUpperCase()) : '');
+  scene.title.setText(
+    module ? (TITLES[module.id] ?? (MODULE_NAMES[module.id] ?? module.id).toUpperCase()) : '',
+  );
   const key = module ? `${module.id}:${JSON.stringify(module.view)}` : '';
   if (module && key !== drawnKey && SCREENS[module.id]) {
     drawnKey = key;
-    const layer = SCREENS[module.id].render(scene, module.view);
-    layer?.setDepth?.(scene.moduleDepth);
+    renderModule(module.id, module.view);
+  }
+  // Un seul module visible à la fois : celui en focus.
+  for (const [id, objects] of owned) {
+    for (const obj of objects) obj.setVisible?.(id === module?.id);
   }
 
   scene.overlay.removeAll(true);
@@ -228,18 +272,19 @@ export function showTime(timeLeft) {
 }
 
 /**
- * @param {string} moduleId
- * @param {'ok' | 'error' | 'solved'} result
+ * Réaction à `module:result`. Le module reçoit le payload complet
+ * `{ moduleId, slot, result }` (c'est ce qu'attend le télégramme de Basma).
+ * @param {{ moduleId: string, slot: string, result: 'ok' | 'error' | 'solved' }} payload
  */
-export function showResult(moduleId, result) {
+export function showResult(payload) {
   if (!scene) return;
-  if (result === 'error') {
+  if (payload.result === 'error') {
     if (!calm()) scene.cameras.main.shake(320, 0.014);
     scene.cameras.main.flash(260, 179, 54, 43);
-  } else {
+  } else if (payload.result === 'solved') {
     scene.cameras.main.flash(300, 111, 174, 151);
   }
-  SCREENS[moduleId]?.onResult(scene, result);
+  SCREENS[payload.moduleId]?.onResult?.(scene, payload);
 }
 
 /** @param {any} over game:over */
@@ -254,8 +299,11 @@ export function resetStage() {
   drawnKey = '';
   if (scene) {
     scene.overlay.removeAll(true);
-    scene.__pharmacyLayer?.destroy(true);
+    // Les modules gardent leurs objets sur la scène : on les détruit tous pour repartir à neuf.
+    for (const objects of owned.values()) for (const obj of objects) obj.destroy?.(true);
+    owned.clear();
     scene.__pharmacyLayer = null;
+    scene.telegramModule = null;
     scene.title.setText('');
     scene.timer.setText('');
     scene.lamps.clear();

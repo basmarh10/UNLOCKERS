@@ -86,8 +86,9 @@ socket.on(EVENTS.GAME_STATE, (payload) => {
   render();
 });
 socket.on(EVENTS.GAME_TICK, ({ timeLeft }) => showTime(timeLeft));
-socket.on(EVENTS.MODULE_RESULT, ({ moduleId, result, slot }) => {
-  showResult(moduleId, result);
+socket.on(EVENTS.MODULE_RESULT, (payload) => {
+  const { result, slot } = payload;
+  showResult(payload);
   state.message =
     result === 'error'
       ? `Erreur de ${slot} !`
