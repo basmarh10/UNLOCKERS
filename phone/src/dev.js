@@ -3,17 +3,18 @@
  * ÉCRAN DE TEST (dev uniquement, jamais livré dans le build).
  *
  * Il remplace provisoirement l'écran commun (Sara) et le lobby (Basma), qui n'existent
- * pas encore, pour pouvoir jouer avec de vrais téléphones : créer une salle, voir les
- * joueurs, lancer la partie, afficher l'armoire de la pharmacie. Il parle le contrat v1
- * comme un vrai écran (`screen:join`, `game:start`, `game:state`).
+ * pas encore, pour jouer avec de vrais téléphones sur le vrai serveur : créer une salle,
+ * voir les joueurs, lancer la partie, afficher les modules en Phaser (leur screen.js).
+ * Il parle le contrat v1 comme un vrai écran (`screen:join`, `game:start`, `game:state`).
  * À supprimer quand la coquille Phaser et la scène Lobby seront livrées.
  */
-import { EVENTS, GAME_STATUS } from '@unlockers/shared';
-import { CAP_LABELS, SYMBOL_LABELS } from '@unlockers/modules/pharmacy/phone.js';
+import { EVENTS } from '@unlockers/shared';
 import { h } from './dom.js';
+import { mountStage, resetStage, showOver, showResult, showState, showTime } from './dev-stage.js';
 import { socket } from './net.js';
 
 const root = /** @type {HTMLElement} */ (document.getElementById('dev'));
+const stageEl = /** @type {HTMLElement} */ (document.getElementById('stage'));
 const ERRORS = {
   NOT_ENOUGH_PLAYERS: 'Il faut au moins 2 joueurs.',
   GAME_STARTED: 'La partie est déjà lancée.',
@@ -64,6 +65,7 @@ async function createRoom() {
     } catch {
       // Navigation privée : pas de reprise après rechargement.
     }
+    resetStage();
     socket.emit(EVENTS.SCREEN_JOIN, { code: body.code });
   } catch {
     state.message = 'Serveur injoignable : lancez « npm run dev » à la racine du dépôt.';
@@ -80,29 +82,23 @@ socket.on(EVENTS.LOBBY_UPDATE, (payload) => {
 });
 socket.on(EVENTS.GAME_STATE, (payload) => {
   state.game = payload;
+  showState(payload);
   render();
 });
-socket.on(EVENTS.GAME_TICK, ({ timeLeft }) => {
-  if (state.game) state.game.timeLeft = timeLeft;
-  const el = document.getElementById('dev-timer');
-  if (el) el.textContent = formatTime(timeLeft);
-});
-socket.on(EVENTS.MODULE_RESULT, ({ result, slot }) => {
+socket.on(EVENTS.GAME_TICK, ({ timeLeft }) => showTime(timeLeft));
+socket.on(EVENTS.MODULE_RESULT, ({ moduleId, result, slot }) => {
+  showResult(moduleId, result);
   state.message =
     result === 'error'
       ? `Erreur de ${slot} !`
       : result === 'solved'
         ? `${slot} a résolu le module.`
         : null;
-  if (result === 'error') {
-    root.classList.remove('flash');
-    void root.offsetWidth;
-    root.classList.add('flash');
-  }
   render();
 });
 socket.on(EVENTS.GAME_OVER, (payload) => {
   state.over = payload;
+  showOver(payload);
   render();
 });
 socket.on(EVENTS.ERROR, ({ code }) => {
@@ -118,38 +114,11 @@ socket.on(EVENTS.ERROR, ({ code }) => {
   render();
 });
 
-/** @param {number} seconds */
-function formatTime(seconds) {
-  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-/** Armoire de la pharmacie (stand-in HTML de modules/pharmacy/screen.js, qui sera en Phaser). */
-function pharmacyScreen(/** @type {any} */ view, /** @type {string} */ status) {
-  return h(
-    'div',
-    { class: `cabinet ${status}` },
-    h('p', { class: 'cabinet-title' }, '藥房 · PHARMACIE'),
-    h(
-      'div',
-      { class: 'shelves' },
-      view.bottles.map((/** @type {any} */ b) =>
-        h(
-          'div',
-          { class: 'bottle' },
-          h('span', { class: 'cap', style: `background:${CAP_LABELS[b.color]?.css}` }),
-          h('span', { class: 'label' }, SYMBOL_LABELS[b.symbol]?.glyph ?? '?'),
-          h('span', { class: 'num' }, `N° ${b.index}`),
-        ),
-      ),
-    ),
-  );
-}
-
 function render() {
   const g = state.game;
   const players = state.lobby?.players ?? g?.players ?? [];
-  const joinUrl = state.joinUrl;
-  const playing = g && g.status === GAME_STATUS.PLAYING;
+  stageEl.hidden = !g;
+  if (g) mountStage(stageEl);
 
   // h() ignore false et null, mais pas replaceChildren : on enveloppe donc dans un div.
   root.replaceChildren(
@@ -163,7 +132,7 @@ function render() {
         h(
           'p',
           { class: 'note' },
-          "Provisoire : remplace l'écran commun de Sara et le lobby de Basma en attendant leur version.",
+          "Provisoire : remplace l'écran commun de Sara et le lobby de Basma en attendant leur version. Le serveur, lui, est le vrai.",
         ),
       ),
       !state.code &&
@@ -176,6 +145,7 @@ function render() {
             'Créer une salle',
           ),
         ),
+      state.message && h('p', { class: 'banner' }, state.message),
       state.code &&
         h(
           'div',
@@ -186,7 +156,7 @@ function render() {
             h('p', { class: 'eyebrow' }, 'Code de salle'),
             h('p', { class: 'room-code' }, state.code),
             h('p', { class: 'note' }, 'Sur les téléphones (même Wi-Fi) :'),
-            h('p', { class: 'join-url' }, joinUrl),
+            h('p', { class: 'join-url' }, state.joinUrl),
             h('img', {
               class: 'qr',
               src: `/api/games/${state.code}/qr`,
@@ -220,37 +190,18 @@ function render() {
                 },
                 state.lobby?.canStart ? 'Lancer la partie' : 'En attente de 2 joueurs',
               ),
-            g &&
+            state.over &&
               h(
                 'p',
-                { class: 'hud-line' },
-                h('span', { id: 'dev-timer', class: 'timer' }, formatTime(g.timeLeft)),
-                h('span', {}, `Erreurs : ${g.errors}/${g.maxErrors}`),
+                { class: 'note' },
+                '« Rejouer » n’existe pas encore côté serveur : créez une nouvelle salle, les joueurs rejoignent avec le nouveau code.',
               ),
-          ),
-        ),
-      state.message && h('p', { class: 'banner' }, state.message),
-      playing &&
-        g.modules.map((/** @type {any} */ m) =>
-          m.id === 'pharmacy'
-            ? pharmacyScreen(m.view, m.status)
-            : h('pre', { class: 'raw' }, JSON.stringify(m, null, 2)),
-        ),
-      state.over &&
-        h(
-          'section',
-          { class: `card over ${state.over.result}` },
-          h('h2', {}, state.over.result === 'won' ? 'Mission réussie' : 'Mission échouée'),
-          h('p', {}, `Temps : ${formatTime(state.over.time)} · Erreurs : ${state.over.errors}`),
-          h(
-            'p',
-            { class: 'note' },
-            '« Rejouer » n’existe pas encore côté serveur : créez une nouvelle salle, les joueurs rejoignent avec le nouveau code.',
-          ),
-          h(
-            'button',
-            { class: 'btn primary', type: 'button', onclick: createRoom },
-            'Nouvelle salle',
+            state.over &&
+              h(
+                'button',
+                { class: 'btn primary', type: 'button', onclick: createRoom },
+                'Nouvelle salle',
+              ),
           ),
         ),
     ),
