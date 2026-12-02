@@ -1,0 +1,162 @@
+/* Client de test UNLOCKERS : direction artistique « Infiltration » (toile « Maquettes UNLOCKERS »).
+   Couleurs, polices et formes reprises des maquettes ; ce n'est pas le vrai client (Phaser / Vite). */
+:root {
+  --night: #0b1026;
+  --panel: #141a3a;
+  --bar: #10163a;
+  --deep: #0e1430;
+  --line: #2a3566;
+  --key: #1a2247;
+  --text: #f4f7ff;
+  --soft: #c9d2f2;
+  --muted: #a9b3da;
+  --p1: #3ef0ff;
+  --p2: #ffd23e;
+  --p3: #ff3ea5;
+  --p4: #3eff8b;
+  --alarm: #ff3b5c;
+  --ok-bg: #10261f;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  background: var(--night);
+  color: var(--text);
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(62, 240, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(62, 240, 255, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.h {
+  font-family: 'Rajdhani', 'Inter', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.cut {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 16px) 0,
+    100% 16px,
+    100% 100%,
+    16px 100%,
+    0 calc(100% - 16px)
+  );
+}
+.cut-s {
+  clip-path: polygon(
+    0 0,
+    calc(100% - 10px) 0,
+    100% 10px,
+    100% 100%,
+    10px 100%,
+    0 calc(100% - 10px)
+  );
+}
+.muted {
+  color: var(--muted);
+}
+.soft {
+  color: var(--soft);
+}
+.accent {
+  color: var(--p1);
+}
+button {
+  font: inherit;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+.btn {
+  border: 0;
+  background: var(--p1);
+  color: var(--night);
+  padding: 16px 30px;
+  font-size: 22px;
+}
+.btn:disabled {
+  background: var(--line);
+  color: var(--muted);
+}
+.btn-ghost {
+  border: 2px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  padding: 14px 22px;
+  font-size: 18px;
+}
+.logo span {
+  color: var(--p1);
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  color: var(--night);
+  font-size: 15px;
+}
+.hidden {
+  display: none !important;
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border-left: 4px solid var(--alarm);
+  padding: 12px 18px;
+  font-size: 16px;
+  z-index: 50;
+  max-width: calc(100% - 32px);
+}
+.toast[data-kind='ok'] {
+  border-left-color: var(--p4);
+}
+.toast[data-kind='info'] {
+  border-left-color: var(--p2);
+}
+.btn:disabled,
+button[disabled] {
+  opacity: 0.45;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 9, 24, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 40;
+  padding: 16px;
+}
+.bar-track {
+  height: 8px;
+  background: var(--line);
+}
+.bar-fill {
+  height: 100%;
+  background: var(--p2);
+  transition: width 0.3s;
+}
+.glyph {
+  font-family: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+}

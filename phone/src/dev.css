@@ -43,7 +43,8 @@
 .join-url {
   margin: 0 0 8px;
   font-family: var(--f-doc);
-  word-break: break-all;
+  font-size: 1.4em;
+  overflow-wrap: anywhere;
   color: var(--brass);
 }
 .qr {
