@@ -142,6 +142,9 @@
  * @property {ModuleSummary[]} modules
  * @property {unknown} view  Résultat de `viewFor(state, slot, slots)` du module en focus
  * @property {boolean} paused  `true` pendant une pause (déconnexion) : actions refusées
+ * @property {number} timeLeft  Secondes restantes (le téléphone qui revient n'attend pas le prochain tick)
+ * @property {number} errors    Erreurs de l'équipe (le téléphone ne les compte pas lui-même)
+ * @property {number} maxErrors Erreurs autorisées avant la défaite
  */
 
 /**

@@ -411,6 +411,9 @@ export class Game {
           ? focused.definition.viewFor(focused.state, slot, [...this.slots])
           : null,
       paused: this.isPaused,
+      timeLeft: this.timeLeft,
+      errors: this.errors,
+      maxErrors: this.rules.maxErrors,
     };
   }
 }
