@@ -14,6 +14,12 @@ import codexConfig from './codex/config.json' with { type: 'json' };
 import codexServer from './codex/server.js';
 import gearsConfig from './gears/config.json' with { type: 'json' };
 import gearsServer from './gears/server.js';
+import dronesConfig from './drones/config.json' with { type: 'json' };
+import dronesServer from './drones/server.js';
+import hologramsConfig from './holograms/config.json' with { type: 'json' };
+import hologramsServer from './holograms/server.js';
+import melodyConfig from './melody/config.json' with { type: 'json' };
+import melodyServer from './melody/server.js';
 import pigmentsConfig from './pigments/config.json' with { type: 'json' };
 import pigmentsServer from './pigments/server.js';
 import pharmacyConfig from './pharmacy/config.json' with { type: 'json' };
@@ -30,6 +36,9 @@ export const modules = [
   { config: codexConfig, server: codexServer }, // Florence, codex miroir (Alan)
   { config: pigmentsConfig, server: pigmentsServer }, // Florence, pigments (Alan)
   { config: gearsConfig, server: gearsServer }, // Florence, engrenages (Alan)
+  { config: dronesConfig, server: dronesServer }, // Néo-Paris, drones (Alan)
+  { config: melodyConfig, server: melodyServer }, // Néo-Paris, mélodie (Alan)
+  { config: hologramsConfig, server: hologramsServer }, // Néo-Paris, hologrammes (Alan)
   { config: telegramConfig, server: telegramServer }, // module 3 (Basma)
   { config: vaultConfig, server: vaultServer }, // module final (les 3)
 ];
