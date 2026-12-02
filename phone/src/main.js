@@ -16,7 +16,9 @@ import {
   normalizeRoomCode,
 } from '@unlockers/shared';
 import { h } from './dom.js';
-import { MODULE_NAMES, PHONE_MODULES } from './modules.js';
+import { sfx } from '@unlockers/modules/kit/audio.js';
+import { MODULE_EPOCHS, MODULE_NAMES, PHONE_MODULES } from './modules.js';
+import { LORE_DETAILS, NARRATION, narrate } from './narration.js';
 import { loadSession, saveSession, socket } from './net.js';
 
 /** Messages lisibles pour les codes d'erreur du serveur. */
@@ -136,12 +138,14 @@ socket.on(EVENTS.MODULE_RESULT, ({ result }) => {
   if (result === 'error') {
     state.errors += 1;
     vibrate([120, 60, 120]);
+    sfx.error();
     toast('Erreur : instabilité temporelle', 'bad');
     app.classList.remove('shake');
     void app.offsetWidth;
     app.classList.add('shake');
   } else if (result === 'solved') {
     vibrate(80);
+    sfx.success();
     toast('Module résolu', 'good');
   }
 });
@@ -327,12 +331,34 @@ function lobbyPage() {
         ? "Prêts. La partie se lance depuis l'écran commun."
         : "En attente d'au moins 2 joueurs.",
     ),
+    // Le lore en 30 secondes (voix), et en entier pour ceux qui veulent s'y plonger.
+    h(
+      'div',
+      { class: 'card lore' },
+      h('p', { class: 'eyebrow' }, 'Briefing'),
+      h('p', {}, 'L’Agence des Lignes et ses agents, les Unlockers.'),
+      h(
+        'button',
+        { type: 'button', class: 'btn', onclick: () => narrate('agence') },
+        '🔊 Écouter le briefing',
+      ),
+      h(
+        'details',
+        {},
+        h('summary', {}, 'En savoir plus sur le lore'),
+        LORE_DETAILS.map((p) => h('p', {}, p)),
+      ),
+    ),
   );
 }
 
 function gamePage() {
   const payload = state.view;
   const focused = payload?.focusedModuleId ?? null;
+  // Époque de la partie : celle du premier module qui en déclare une (config.json).
+  const epoch =
+    (payload?.modules ?? []).map((/** @type {any} */ m) => MODULE_EPOCHS[m.id]).find(Boolean) ??
+    null;
   const maxErrors = payload?.maxErrors ?? DEFAULT_RULES.maxErrors;
   const lamps = Array.from({ length: maxErrors }, (_, i) =>
     h('i', { class: i < state.errors ? 'on' : '' }),
@@ -394,7 +420,34 @@ function gamePage() {
           ),
         ),
       ),
-    h('h2', { class: 'module-title' }, focused ? (MODULE_NAMES[focused] ?? focused) : ''),
+    h(
+      'div',
+      { class: 'module-head' },
+      h('h2', { class: 'module-title' }, focused ? (MODULE_NAMES[focused] ?? focused) : ''),
+      focused &&
+        focused in NARRATION &&
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'icon-btn',
+            'aria-label': 'Écouter le briefing de l’énigme',
+            onclick: () => narrate(/** @type {any} */ (focused)),
+          },
+          '🔊',
+        ),
+    ),
+    epoch &&
+      `epoque-${epoch}` in NARRATION &&
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'link-btn',
+          onclick: () => narrate(/** @type {any} */ (`epoque-${epoch}`)),
+        },
+        '🔊 Briefing de l’époque',
+      ),
     container,
   );
 }

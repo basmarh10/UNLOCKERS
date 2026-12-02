@@ -443,6 +443,51 @@ body {
 .progress-dots i.on {
   background: var(--brass);
 }
+/* Narrateur */
+.module-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.icon-btn {
+  font-size: 1.3rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.link-btn {
+  justify-self: start;
+  background: transparent;
+  border: 0;
+  color: var(--brass);
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0;
+  cursor: pointer;
+}
+.lore {
+  display: grid;
+  gap: 8px;
+}
+.lore p {
+  margin: 0;
+}
+.lore details {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.lore details p {
+  margin-top: 8px;
+}
+.lore summary {
+  cursor: pointer;
+  color: var(--brass);
+}
+
 /* Mélodie (modules/melody) */
 .composition {
   margin: 0;

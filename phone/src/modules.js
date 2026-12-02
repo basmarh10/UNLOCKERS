@@ -9,7 +9,7 @@
 
 /** @type {Record<string, { render?: Function, default?: { render?: Function } }>} */
 const phoneFiles = import.meta.glob('../../modules/*/phone.js', { eager: true });
-/** @type {Record<string, { default: { id: string, name: string } }>} */
+/** @type {Record<string, { default: { id: string, name: string, epoch?: string } }>} */
 const configFiles = import.meta.glob('../../modules/*/config.json', { eager: true });
 
 /** @param {string} path ex. ../../modules/pharmacy/phone.js → pharmacy */
@@ -29,6 +29,10 @@ for (const [path, mod] of Object.entries(phoneFiles)) {
 /** Nom affiché de chaque module (champ `name` de son config.json). */
 /** @type {Record<string, string>} */
 export const MODULE_NAMES = {};
+/** Époque de chaque module (champ `epoch` de son config.json, s'il existe). */
+/** @type {Record<string, string>} */
+export const MODULE_EPOCHS = {};
 for (const [path, mod] of Object.entries(configFiles)) {
   MODULE_NAMES[moduleIdOf(path)] = mod.default?.name ?? moduleIdOf(path);
+  if (mod.default?.epoch) MODULE_EPOCHS[moduleIdOf(path)] = mod.default.epoch;
 }

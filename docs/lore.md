@@ -58,8 +58,10 @@ Règle d'or : **un avantage, jamais une dépendance**. Les modules doivent reste
 | Ordre | Époque | Anomalie | Statut |
 |---|---|---|---|
 | 1 | **Shanghai, avril 1941** | Un remède miracle qui ne devrait pas exister | Semestre 1 |
-| 2 | Temple andin, XVe siècle | Une source d'énergie cachée sous l'autel | Semestre 2 |
-| 3 | Néo-Paris, 2087 | Le laboratoire d'origine des anomalies | Semestre 2 |
+| 2 | **Florence, 1503** | Un engrenage en alliage de 2087 dans la machine volante de Léonard | Semestre 1 |
+| 3 | **Néo-Paris, 2087** | Le laboratoire d'origine des anomalies | Semestre 1 |
+
+> Mise à jour (décembre) : Florence remplace le temple andin, reporté au semestre 2. Énigmes des 3 époques : [enigmes-epoques.md](enigmes-epoques.md).
 
 ## 2. Époque 1 : Shanghai, avril 1941, « Le Sérum de l'Aube »
 
@@ -132,7 +134,7 @@ Le laboratoire caché de Kuroda contient la machine qui fabrique le sérum. Pour
 
 ### Écran de fin
 
-- **Victoire** : la révélation de l'acte 4 + le fragment de mémoire + une note historique courte (« En décembre 1941, les Japonais envahiront les concessions. Le Sérum de l'Aube, lui, n'a jamais existé. ») + « Prochaine destination : les Andes, XVe siècle. Verrouillée. »
+- **Victoire** : la révélation de l'acte 4 + le fragment de mémoire + une note historique courte (« En décembre 1941, les Japonais envahiront les concessions. Le Sérum de l'Aube, lui, n'a jamais existé. ») + « Prochaine destination : Florence, 1503. »
 - **Défaite** : « Le sérum est arrivé à Nanjing. L'Unité 1644 en a fait une arme. Ligne temporelle corrompue. » + bouton « Retenter la mission ».
 
 ### Ton à garder
