@@ -33,6 +33,7 @@ import { pick, shuffle } from '../kit/rng.js';
  * @property {number | null} identified
  * @property {number | null} caughtAt  dernier drap soulevé sous la lanterne (animation écran)
  * @property {boolean} solved
+ * @property {boolean} riddles     témoignages à interpréter (3 joueurs et plus)
  */
 
 export const HEIGHTS = ['petit', 'moyen', 'grand'];
@@ -64,11 +65,45 @@ export const WEAPONS = Object.freeze([
 ]);
 
 /**
+ * Témoignages « à interpréter » (3 joueurs et plus) : le témoin doit comprendre ce qu'il
+ * raconte avant de pouvoir guider l'examinateur. Clé : trait, puis valeur.
+ */
+export const RIDDLES = Object.freeze({
+  height: {
+    petit: 'Il devait monter sur un tabouret pour atteindre les étagères.',
+    moyen: 'Ni grand ni petit : il passait inaperçu dans la foule.',
+    grand: 'Il se cognait la tête aux portes de l’hôpital.',
+  },
+  tattoo: {
+    aucun: 'Aucune encre sur sa peau : il méprisait les marques de clan.',
+    carpe: 'Sur son épaule, le poisson qui remonte le courant.',
+    dragon: 'Sur son dos veillait la bête qui crache le feu.',
+    'caractère 青': 'On lui avait tatoué le nom de sa bande, en un seul caractère.',
+  },
+  goldTooth: {
+    true: 'Quand il riait, sa bouche jetait un éclat de métal précieux.',
+    false: 'Toutes ses dents étaient d’origine, sans le moindre éclat.',
+  },
+  scar: {
+    aucune: 'Pas une seule cicatrice : il ne se battait jamais lui-même.',
+    visage: 'Une vieille balafre lui barrait la joue.',
+    bras: 'Une lame avait laissé sa trace là où l’on retrousse la manche.',
+    torse: 'Il cachait sous sa chemise la marque d’une ancienne balle.',
+  },
+  ring: {
+    true: 'Il ne quittait jamais le bijou de son petit doigt.',
+    false: 'Ses doigts étaient nus, comme ceux d’un moine.',
+  },
+});
+
+/**
  * Phrase du signalement pour un trait du corps cible.
  * @param {Body} body
  * @param {Trait} trait
+ * @param {boolean} [riddle]  témoignage à interpréter (3 joueurs et plus)
  */
-export function traitText(body, trait) {
+export function traitText(body, trait, riddle = false) {
+  if (riddle) return /** @type {any} */ (RIDDLES)[trait][String(body[trait])];
   switch (trait) {
     case 'height':
       return body.height === 'moyen' ? 'Il était de taille moyenne.' : `Il était ${body.height}.`;
@@ -215,6 +250,7 @@ export default {
       identified: null,
       caughtAt: null,
       solved: false,
+      riddles: n >= 3,
     };
   },
 
@@ -251,7 +287,7 @@ export default {
       role: 'witness',
       traits: pieces
         .filter((p) => p.startsWith('trait:'))
-        .map((p) => traitText(target, /** @type {Trait} */ (p.slice(6)))),
+        .map((p) => traitText(target, /** @type {Trait} */ (p.slice(6)), state.riddles)),
       reference: pieces.includes('reference')
         ? WEAPONS.map(({ name, caliber, tip, faction }) => ({ name, caliber, tip, faction }))
         : null,

@@ -15,12 +15,16 @@ import { hasTextures, loadTextures } from '../kit/assets.js';
 
 const IMAGES = Object.freeze({
   'pharmacy-bg': new URL('./assets/background.webp', import.meta.url).href,
-  'pharmacy-bottle': new URL('./assets/bottle.webp', import.meta.url).href,
-  'pharmacy-stopper': new URL('./assets/stopper.webp', import.meta.url).href,
+  // Un flacon par couleur de bouchon (même cadrage pour tous).
+  'pharmacy-bottle-red': new URL('./assets/bottle-red.webp', import.meta.url).href,
+  'pharmacy-bottle-green': new URL('./assets/bottle-green.webp', import.meta.url).href,
+  'pharmacy-bottle-blue': new URL('./assets/bottle-blue.webp', import.meta.url).href,
+  'pharmacy-bottle-amber': new URL('./assets/bottle-amber.webp', import.meta.url).href,
+  'pharmacy-bottle-white': new URL('./assets/bottle-white.webp', import.meta.url).href,
 });
 
 /** Position de l'étiquette et du goulot dans l'image du flacon (fractions de sa taille). */
-const BOTTLE_LAYOUT = Object.freeze({ labelY: 0.62, labelW: 0.8, neckY: 0.09, neckW: 0.7 });
+const BOTTLE_LAYOUT = Object.freeze({ labelY: 0.676, labelW: 0.8 });
 
 const CAP_HEX = Object.freeze({
   red: 0xc0392b,
@@ -195,15 +199,12 @@ export function render(scene, view) {
     let labelY = base - 61;
     let symbolSize = 15;
     if (withImages) {
-      const body = scene.add.image(x, base, 'pharmacy-bottle').setOrigin(0.5, 1);
-      body.setScale(130 / body.height);
+      const body = scene.add.image(x, base, `pharmacy-bottle-${bottle.color}`).setOrigin(0.5, 1);
+      body.setScale(148 / body.height);
       const w = body.displayWidth;
       const h = body.displayHeight;
       const top = base - h;
-      const stopper = scene.add.image(x, top + h * BOTTLE_LAYOUT.neckY + 4, 'pharmacy-stopper');
-      stopper.setOrigin(0.5, 1).setScale((w * BOTTLE_LAYOUT.neckW) / stopper.width);
-      stopper.setTint(cap);
-      layer.add([body, stopper]);
+      layer.add(body);
       labelX = x;
       labelY = top + h * BOTTLE_LAYOUT.labelY;
       symbolSize = Math.min(18, (w * BOTTLE_LAYOUT.labelW) / 3);

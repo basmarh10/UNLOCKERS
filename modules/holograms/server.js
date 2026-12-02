@@ -24,6 +24,7 @@ import { shuffle } from '../kit/rng.js';
  * @property {number} accuserIndex
  * @property {Slot} accuser
  * @property {boolean} solved
+ * @property {boolean} riddles  souvenirs à interpréter (3 joueurs et plus)
  */
 
 export const ATTRIBUTES = Object.freeze({
@@ -59,14 +60,47 @@ const ORIGINS = [
 ];
 
 /**
+ * Souvenirs « à interpréter » (3 joueurs et plus). Clé : attribut, puis valeur.
+ */
+export const RIDDLES = Object.freeze({
+  implant: {
+    'à l’œil': 'son regard clignotait d’une lueur qui n’avait rien d’humain.',
+    'à la tempe': 'une petite lumière pulsait sur le côté de son crâne.',
+    aucun: 'rien de mécanique en lui : un homme entièrement de chair.',
+  },
+  eyes: {
+    bleus: 'ses yeux avaient la couleur du ciel d’été au-dessus de Florence.',
+    verts: 'ses yeux avaient la couleur du jade de Shanghai.',
+    gris: 'ses yeux étaient gris comme la pluie de Paris.',
+  },
+  badge: {
+    compas: 'il portait l’insigne de l’instrument qui trace des cercles.',
+    étoile: 'sur sa poitrine brillait l’astre qui guide les marins.',
+    aucun: 'il refusait de porter le moindre insigne.',
+  },
+  scar: {
+    'au menton': 'une cicatrice là où l’on pose la main pour réfléchir.',
+    'au sourcil': 'un trait pâle coupait l’un de ses sourcils.',
+    aucune: 'son visage était parfaitement lisse.',
+  },
+  accessory: {
+    canne: 'il s’appuyait toujours sur un bâton à pommeau.',
+    gants: 'personne n’a jamais vu ses mains nues.',
+    'montre à gousset': 'il sortait sans cesse une horloge de sa poche.',
+  },
+});
+
+/**
  * Souvenir lisible : « Souvenir de Florence, 1503 : il avait les yeux verts. »
  * @param {Founder} founder
  * @param {keyof Founder} clue
  * @param {number} i
+ * @param {boolean} [riddle]  souvenir à interpréter (3 joueurs et plus)
  */
-export function clueText(founder, clue, i) {
+export function clueText(founder, clue, i, riddle = false) {
   const value = founder[clue];
   const origin = ORIGINS[i % ORIGINS.length];
+  if (riddle) return `Souvenir (${origin}) : ${/** @type {any} */ (RIDDLES)[clue][value]}`;
   const fact = {
     implant: value === 'aucun' ? 'aucun implant' : `un implant ${value}`,
     eyes: `les yeux ${value}`,
@@ -101,6 +135,7 @@ export default {
       accuserIndex: n - 1,
       accuser: /** @type {Slot} */ (controllerAt(slots, n - 1)),
       solved: false,
+      riddles: n >= 3,
     };
   },
 
@@ -113,7 +148,7 @@ export default {
     return {
       accuser,
       solved: state.solved,
-      memories: mine.map((i) => clueText(target, state.clues[i], i)),
+      memories: mine.map((i) => clueText(target, state.clues[i], i, state.riddles)),
       names: slot === accuser ? [...state.names] : null,
     };
   },

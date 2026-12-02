@@ -8,7 +8,7 @@
 import { comicCaption, prepareLayer } from '../kit/assets.js';
 
 const IMAGES = Object.freeze({
-  'florence-bg': new URL('../kit/backgrounds/florence-1503.webp', import.meta.url).href,
+  'gears-bg': new URL('./assets/background.webp', import.meta.url).href,
   'gears-gear': new URL('./assets/gear.webp', import.meta.url).href,
 });
 const INK = 0x0b0b0c;
@@ -57,7 +57,7 @@ function gear(scene, x, y, r, color) {
  * @param {{ paths: { A: string[], B: string[] }, solved: boolean, engaged: { path: string, dir: string } | null }} view
  */
 export function render(scene, view) {
-  const { layer, ready } = prepareLayer(scene, LAYER, view, IMAGES, render, 'florence-bg');
+  const { layer, ready } = prepareLayer(scene, LAYER, view, IMAGES, render, 'gears-bg');
   const g = scene.add.graphics();
   layer.add(g);
   // Planche de bois sombre où Léonard monte son mécanisme

@@ -16,11 +16,17 @@ describe('melody', () => {
         state.notes.forEach((p) => expect(p).toBeLessThan(PADS));
         const parts = Object.values(segments(state, slots));
         expect(parts).toHaveLength(n - 1);
-        // Les morceaux couvrent toute la mélodie, sans trou ni chevauchement.
-        const covered = parts.flatMap(({ from, to }) =>
-          Array.from({ length: to - from + 1 }, (_, i) => from + i),
+        // Les morceaux couvrent toute la mélodie, sans trou, et se chevauchent d'une note
+        // entre deux auditeurs voisins (pour raccorder les extraits).
+        const covered = new Set(
+          parts.flatMap(({ from, to }) =>
+            Array.from({ length: to - from + 1 }, (_, i) => from + i),
+          ),
         );
-        expect(covered).toEqual(state.notes.map((_, i) => i));
+        expect([...covered].sort((a, b) => a - b)).toEqual(state.notes.map((_, i) => i));
+        for (let i = 1; i < parts.length; i += 1) {
+          expect(parts[i].from).toBe(parts[i - 1].to);
+        }
       }
     });
 
@@ -31,7 +37,8 @@ describe('melody', () => {
       const musician = views.filter((v) => v.role === 'musician');
       expect(musician).toHaveLength(1);
       expect(musician[0]).not.toHaveProperty('notes');
-      expect(views.flatMap((v) => v.notes ?? [])).toEqual(state.notes);
+      const heard = views.filter((v) => v.notes).map((v) => v.notes.length);
+      expect(heard.reduce((a, b) => a + b, 0)).toBe(state.notes.length + heard.length - 1);
     });
   }
 

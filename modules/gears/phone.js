@@ -36,7 +36,7 @@ export function render(container, view, send) {
       doc(
         'Note de Léonard',
         'codex',
-        h('p', {}, `L’aile monte quand sa roue tourne dans le ${view.note}.`),
+        h('p', {}, `L’aile monte quand sa roue tourne ${view.note}.`),
       ),
     view.axle &&
       doc(
