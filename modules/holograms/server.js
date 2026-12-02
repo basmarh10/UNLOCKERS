@@ -1,0 +1,170 @@
+// @ts-check
+/**
+ * Énigme « Les hologrammes » (Néo-Paris 2087, Alan). Fiche : docs/enigmes-epoques.md.
+ *
+ * Qui est le Cartographe ? Les 5 fondateurs de l'Agence sont projetés en hologramme sur
+ * l'écran. Chaque joueur a des souvenirs récupérés dans les époques précédentes (un trait
+ * du Cartographe chacun). Un seul fondateur correspond à tous, et chaque souvenir compte.
+ * Le dernier joueur désigne le coupable.
+ *
+ * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
+ */
+import { buildLineup } from '../kit/deduction.js';
+import { controllerAt, distribute } from '../kit/pieces.js';
+import { shuffle } from '../kit/rng.js';
+
+/**
+ * @typedef {import('@unlockers/shared/types.js').Slot} Slot
+ * @typedef {{ implant: string, eyes: string, badge: string, scar: string, accessory: string }} Founder
+ * @typedef {object} HologramsState
+ * @property {Founder[]} founders
+ * @property {string[]} names
+ * @property {number} target
+ * @property {(keyof Founder)[]} clues
+ * @property {number} accuserIndex
+ * @property {Slot} accuser
+ * @property {boolean} solved
+ */
+
+export const ATTRIBUTES = Object.freeze({
+  implant: ['à l’œil', 'à la tempe', 'aucun'],
+  eyes: ['bleus', 'verts', 'gris'],
+  badge: ['compas', 'étoile', 'aucun'],
+  scar: ['au menton', 'au sourcil', 'aucune'],
+  accessory: ['canne', 'gants', 'montre à gousset'],
+});
+
+export const LABELS = Object.freeze({
+  implant: 'Implant',
+  eyes: 'Yeux',
+  badge: 'Insigne',
+  scar: 'Cicatrice',
+  accessory: 'Accessoire',
+});
+
+const NAMES = [
+  'Ada Ferrand',
+  'Ilyas Okoro',
+  'Mei Tanaka',
+  'Viktor Hale',
+  'Lucia Moreau',
+  'Rami Haddad',
+  'Sofia Lind',
+];
+const ORIGINS = [
+  'Shanghai, 1941',
+  'Florence, 1503',
+  'les archives de l’Agence',
+  'un témoin de 2087',
+];
+
+/**
+ * Souvenir lisible : « Souvenir de Florence, 1503 : il avait les yeux verts. »
+ * @param {Founder} founder
+ * @param {keyof Founder} clue
+ * @param {number} i
+ */
+export function clueText(founder, clue, i) {
+  const value = founder[clue];
+  const origin = ORIGINS[i % ORIGINS.length];
+  const fact = {
+    implant: value === 'aucun' ? 'aucun implant' : `un implant ${value}`,
+    eyes: `les yeux ${value}`,
+    badge: value === 'aucun' ? 'aucun insigne' : `l’insigne du ${value}`,
+    scar: value === 'aucune' ? 'aucune cicatrice' : `une cicatrice ${value}`,
+    accessory: `une ${value}`.replace('une gants', 'des gants'),
+  }[clue];
+  return `Souvenir (${origin}) : le Cartographe avait ${fact}.`;
+}
+
+/**
+ * @param {HologramsState} state
+ * @param {readonly Slot[]} slots
+ * @returns {Slot}
+ */
+export function accuserOf(state, slots) {
+  return slots.includes(state.accuser)
+    ? state.accuser
+    : /** @type {Slot} */ (controllerAt(slots, state.accuserIndex));
+}
+
+/** @type {import('@unlockers/shared/types.js').ModuleDefinition<HologramsState>} */
+export default {
+  setup({ slots, rng }) {
+    const n = slots.length;
+    const { items, target, clues } = buildLineup(rng, ATTRIBUTES, n <= 2 ? 3 : 4);
+    return {
+      founders: /** @type {Founder[]} */ (items),
+      names: shuffle(rng, NAMES).slice(0, 5),
+      target,
+      clues: /** @type {(keyof Founder)[]} */ (clues),
+      accuserIndex: n - 1,
+      accuser: /** @type {Slot} */ (controllerAt(slots, n - 1)),
+      solved: false,
+    };
+  },
+
+  viewFor(state, slot, slots) {
+    const accuser = accuserOf(state, slots);
+    // Les souvenirs sont répartis entre TOUS les joueurs (personne ne les a tous).
+    const order = state.clues.map((_, i) => i);
+    const mine = distribute(order, slots)[slot] ?? [];
+    const target = state.founders[state.target];
+    return {
+      accuser,
+      solved: state.solved,
+      memories: mine.map((i) => clueText(target, state.clues[i], i)),
+      names: slot === accuser ? [...state.names] : null,
+    };
+  },
+
+  screenView(state) {
+    return {
+      founders: state.founders.map((f, i) => ({
+        number: i + 1,
+        name: state.names[i],
+        lines: Object.entries(LABELS).map(
+          ([k, label]) => `${label} : ${f[/** @type {keyof Founder} */ (k)]}`,
+        ),
+      })),
+      solved: state.solved,
+      unmasked: state.solved ? state.target + 1 : null,
+    };
+  },
+
+  /**
+   * `{ type: 'accuse', founder: 1-5 }` par l'accusateur.
+   * @param {HologramsState} state
+   * @param {Slot} slot
+   * @param {unknown} action
+   * @param {Slot[]} [slots]
+   */
+  handleAction(state, slot, action, slots) {
+    const accuser = slots ? accuserOf(state, slots) : state.accuser;
+    if (slot !== accuser) throw new Error('Seul l’accusateur désigne le Cartographe');
+    const a = /** @type {{ type?: unknown, founder?: unknown }} */ (action ?? {});
+    if (a.type !== 'accuse') throw new Error('Action inconnue');
+    const index = Number(a.founder) - 1;
+    if (!Number.isInteger(index) || index < 0 || index >= state.founders.length) {
+      throw new Error('Fondateur invalide');
+    }
+    return index === state.target
+      ? { result: 'solved', state: { ...state, solved: true } }
+      : { result: 'error', state };
+  },
+};
+
+/**
+ * Aide au debug (bac à sable uniquement).
+ * @type {{ solution: (state: HologramsState) => string, solve: (state: HologramsState, slots: Slot[]) => [Slot, unknown][] }}
+ */
+export const debug = {
+  solution(state) {
+    const f = state.founders[state.target];
+    const traits = state.clues.map((c) => `${LABELS[c]} ${f[c]}`).join(', ');
+    return `Le Cartographe est l’hologramme ${state.target + 1} (${state.names[state.target]}) : ${traits}.`;
+  },
+  solve(state, slots) {
+    return [[accuserOf(state, slots), { type: 'accuse', founder: state.target + 1 }]];
+  },
+};
