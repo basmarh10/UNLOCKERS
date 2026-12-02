@@ -87,8 +87,11 @@ function apply(slot, outcome) {
   sb.state = outcome.state;
   if (outcome.result === 'error') sb.errors += 1;
   if (outcome.result === 'solved') sb.status = 'solved';
-  sb.log.unshift({ text: `${slot ?? 'chrono'} → ${outcome.result}`, kind: outcome.result });
-  showResult({ moduleId: sb.moduleId, slot, result: /** @type {any} */ (outcome.result) });
+  // Les « ok » du chrono (chaque seconde) ne sont pas journalisés : trop bavards.
+  if (slot !== null || outcome.result !== 'ok') {
+    sb.log.unshift({ text: `${slot ?? 'chrono'} → ${outcome.result}`, kind: outcome.result });
+    showResult({ moduleId: sb.moduleId, slot, result: /** @type {any} */ (outcome.result) });
+  }
 }
 
 /**

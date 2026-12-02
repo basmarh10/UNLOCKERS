@@ -423,6 +423,38 @@ body {
   color: var(--brass);
 }
 
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.grid5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.grid5 .chip {
+  padding: 10px 2px;
+  font-size: 0.82rem;
+}
+.chip.accuse {
+  border-color: var(--lacquer);
+  color: #f0b3a8;
+}
+.success {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #1d3a31;
+  color: var(--paper);
+  text-align: center;
+}
+.traits {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
 .doc .han.big {
   font-size: 1.5rem;
   color: var(--paper-ink);
