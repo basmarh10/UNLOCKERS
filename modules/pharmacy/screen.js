@@ -113,10 +113,12 @@ export function render(scene, view) {
       .setOrigin(0.5),
   );
 
-  const columns = [340, 480, 620];
+  // 6 flacons : 3 par étagère ; 4 flacons (2 joueurs) : 2 par étagère.
+  const perShelf = view.bottles.length <= 4 ? 2 : 3;
+  const columns = perShelf === 2 ? [400, 560] : [340, 480, 620];
   view.bottles.forEach((bottle, i) => {
-    const x = columns[i % 3];
-    const base = i < 3 ? 302 : 494;
+    const x = columns[i % perShelf];
+    const base = i < perShelf ? 302 : 494;
     const b = scene.add.graphics();
     layer.add(b);
     b.fillStyle(C.glass, 0.96).fillRoundedRect(x - 36, base - 114, 72, 114, 14);

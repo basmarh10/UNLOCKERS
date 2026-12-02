@@ -423,6 +423,15 @@ body {
   color: var(--brass);
 }
 
+.doc .han.big {
+  font-size: 1.5rem;
+  color: var(--paper-ink);
+}
+.doc .note-doc {
+  font-size: 0.78rem;
+  color: #6b5a44;
+}
+
 /* Coffre-fort final (modules/vault/phone.js) */
 .vault {
   display: grid;

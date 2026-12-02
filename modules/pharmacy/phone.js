@@ -1,11 +1,9 @@
 // @ts-check
 /**
- * Module 1 : la pharmacie (rendu téléphone). Fiche : docs/modules/pharmacie.md.
- *
- * Contrat (PLAN.md) : `render(container, view, send)`, où `view` vient de
- * `viewFor` (server.js) et `send(action)` envoie l'action au serveur.
- * Les classes CSS (`doc`, `ctrl`, `chip`…) sont définies par la page téléphone.
+ * Énigme « La pharmacie » (rendu téléphone, Alan). Contrat : `render(container, view, send)`.
+ * Les classes CSS (`doc`, `ctrl`, `chip`…) viennent de la page téléphone.
  */
+import { doc, h, mount } from '../kit/dom.js';
 
 export const SYMBOL_LABELS = Object.freeze({
   cross: { glyph: '✚', name: 'croix' },
@@ -24,48 +22,11 @@ export const CAP_LABELS = Object.freeze({
   white: { css: '#e8e2d4', name: 'blanc' },
 });
 
-const LANG_TAG = { fr: 'rédigé en français', zh: 'rédigé en chinois' };
-
-/**
- * Sélection en cours du préparateur, gardée entre deux rendus (pas encore envoyée).
- * Remise à zéro quand les documents changent, c'est-à-dire à chaque nouvelle partie.
- */
+/** Sélection du préparateur, remise à zéro quand les documents changent (nouvelle partie). */
 const selection = { key: '', bottle: /** @type {number | null} */ (null), doses: 1 };
 
-/**
- * @param {string} tag
- * @param {Record<string, any>} [attrs]
- * @param {...any} children
- * @returns {HTMLElement}
- */
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === false || value === null || value === undefined) continue;
-    if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else if (key === 'class') el.className = value;
-    else el.setAttribute(key, value === true ? '' : String(value));
-  }
-  for (const child of children.flat(Infinity)) {
-    if (child === null || child === undefined || child === false || child === '') continue;
-    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return el;
-}
-
-/**
- * @param {string} title
- * @param {string | null} lang
- * @param {...any} body
- */
-function doc(title, lang, ...body) {
-  return h(
-    'article',
-    { class: 'doc' },
-    h('h3', {}, h('span', {}, title), lang && h('span', { class: 'tag' }, LANG_TAG[lang] ?? lang)),
-    ...body,
-  );
-}
+const symbol = (/** @type {string} */ id) =>
+  `${SYMBOL_LABELS[id]?.glyph ?? '?'} ${SYMBOL_LABELS[id]?.name ?? id}`;
 
 /** @param {any} piece */
 function renderPiece(piece) {
@@ -73,51 +34,55 @@ function renderPiece(piece) {
     case 'prescription':
       return doc(
         'Ordonnance · Hôpital Xinhe',
-        piece.lang,
+        'en français',
         h('p', {}, `Patient : ${piece.patient}`),
         h('p', {}, `Médicament : ${piece.drug}`),
       );
     case 'registry':
       return doc(
-        'Registre de la pharmacie',
-        piece.lang,
+        '药房登记簿 · Registre',
+        'en chinois',
+        h('p', { class: 'note-doc' }, 'Médicament → symbole sur l’étiquette'),
         h(
           'table',
           {},
           piece.entries.map((/** @type {any} */ e) =>
-            h(
-              'tr',
-              {},
-              h('td', {}, e.drug, ' ', h('span', { class: 'han' }, e.drugZh)),
-              h(
-                'td',
-                {},
-                `${SYMBOL_LABELS[e.symbol]?.glyph ?? '?'} ${SYMBOL_LABELS[e.symbol]?.name ?? e.symbol}`,
-              ),
-            ),
+            h('tr', {}, h('td', { class: 'han big' }, e.zh), h('td', {}, symbol(e.symbol))),
+          ),
+        ),
+      );
+    case 'lexicon':
+      return doc(
+        'Lexique de l’interne',
+        'chinois → français',
+        h(
+          'table',
+          {},
+          piece.entries.map((/** @type {any} */ e) =>
+            h('tr', {}, h('td', { class: 'han big' }, e.zh), h('td', {}, e.fr)),
           ),
         ),
       );
     case 'safety':
       return doc(
         'Fiche de sécurité',
-        piece.lang,
+        'en français',
         h(
           'p',
           {},
-          'Bouchons ',
+          piece.contaminated.length > 1 ? 'Bouchons ' : 'Bouchon ',
           piece.contaminated.map((/** @type {string} */ c, /** @type {number} */ i) => [
             i > 0 ? ' et ' : '',
             h('span', { class: 'dot', style: `background:${CAP_LABELS[c]?.css ?? '#999'}` }),
             CAP_LABELS[c]?.name ?? c,
           ]),
-          ' : NE PAS UTILISER',
+          ' : contaminé, NE PAS UTILISER',
         ),
       );
     case 'dosage':
       return doc(
         'Cahier de garde',
-        piece.lang,
+        null,
         h(
           'table',
           {},
@@ -138,31 +103,37 @@ function renderPiece(piece) {
 
 /**
  * @param {HTMLElement} container
- * @param {{ canAct: boolean, controller: string, pieces: any[] }} view
+ * @param {{ canAct: boolean, controller: string, bottleCount: number, useDosage: boolean, pieces: any[] }} view
  * @param {(action: unknown) => void} send
  */
 export function render(container, view, send) {
-  container.replaceChildren();
   const key = JSON.stringify(view.pieces);
   if (selection.key !== key) Object.assign(selection, { key, bottle: null, doses: 1 });
   const again = () => render(container, view, send);
 
-  for (const piece of view.pieces) {
-    const el = renderPiece(piece);
-    if (el) container.append(el);
-  }
-  if (view.pieces.length === 0) {
-    container.append(h('p', { class: 'note' }, "Vous n'avez aucun document : écoutez les autres."));
-  }
+  const pieces = view.pieces.map(renderPiece);
+  const empty =
+    view.pieces.length === 0 &&
+    h('p', { class: 'note' }, 'Vous n’avez aucun document : écoutez les autres.');
 
   if (!view.canAct) {
-    container.append(
+    mount(
+      container,
+      pieces,
+      empty,
       h('p', { class: 'note' }, `Le préparateur est ${view.controller}. Lisez-lui vos documents.`),
     );
     return;
   }
 
-  container.append(
+  const bottles = Array.from({ length: view.bottleCount }, (_, i) => i + 1);
+  const doseLabel = view.useDosage
+    ? `, ${selection.doses} dose${selection.doses > 1 ? 's' : ''}`
+    : '';
+  mount(
+    container,
+    pieces,
+    empty,
     h(
       'section',
       { class: 'ctrl', 'aria-label': 'Contrôles du préparateur' },
@@ -170,12 +141,12 @@ export function render(container, view, send) {
       h(
         'p',
         { class: 'note' },
-        "Regardez l'armoire sur l'écran commun : les autres ont les informations.",
+        'Regardez l’armoire sur l’écran commun : les autres ont les informations.',
       ),
       h(
         'div',
-        { class: 'grid3' },
-        [1, 2, 3, 4, 5, 6].map((n) =>
+        { class: view.bottleCount === 4 ? 'grid4' : 'grid3' },
+        bottles.map((n) =>
           h(
             'button',
             {
@@ -191,38 +162,38 @@ export function render(container, view, send) {
           ),
         ),
       ),
-      h(
-        'div',
-        { class: 'grid4' },
-        [1, 2, 3, 4].map((n) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'chip',
-              'aria-pressed': String(selection.doses === n),
-              onclick: () => {
-                selection.doses = n;
-                again();
+      view.useDosage &&
+        h(
+          'div',
+          { class: 'grid4' },
+          [1, 2, 3, 4].map((n) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'chip',
+                'aria-pressed': String(selection.doses === n),
+                onclick: () => {
+                  selection.doses = n;
+                  again();
+                },
               },
-            },
-            `${n} dose${n > 1 ? 's' : ''}`,
+              `${n} dose${n > 1 ? 's' : ''}`,
+            ),
           ),
         ),
-      ),
       h(
         'button',
         {
           type: 'button',
           class: 'btn danger',
           disabled: selection.bottle === null,
-          onclick: () => {
-            send({ type: 'administer', bottle: selection.bottle, doses: selection.doses });
-          },
+          onclick: () =>
+            send({ type: 'administer', bottle: selection.bottle, doses: selection.doses }),
         },
         selection.bottle === null
           ? 'Choisissez un flacon'
-          : `Administrer : flacon ${selection.bottle}, ${selection.doses} dose${selection.doses > 1 ? 's' : ''}`,
+          : `Administrer : flacon ${selection.bottle}${doseLabel}`,
       ),
     ),
   );
