@@ -14,8 +14,8 @@
   --fg: #e4ddcc;
   --muted: #8f9c94;
   --f-body: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --f-doc: 'Courier New', 'Courier', monospace;
-  --f-display: Georgia, 'Times New Roman', serif;
+  --f-doc: 'Special Elite', 'Courier New', 'Courier', monospace;
+  --f-display: 'Limelight', Georgia, 'Times New Roman', serif;
   --f-han: 'Noto Serif SC', 'Microsoft YaHei', 'PingFang SC', serif;
   color-scheme: dark;
 }
