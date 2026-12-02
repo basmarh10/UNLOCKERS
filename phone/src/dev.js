@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * ÉCRAN DE TEST (dev uniquement, jamais livré dans le build).
+ * ÉCRAN DE TEST. Livré dans le build en attendant l'écran de Sara : le serveur le sert à `/`.
  *
  * Il remplace provisoirement l'écran commun (Sara) et le lobby (Basma), qui n'existent
  * pas encore, pour jouer avec de vrais téléphones sur le vrai serveur : créer une salle,
@@ -30,6 +30,14 @@ function savedRoom() {
   } catch {
     return null;
   }
+}
+
+/**
+ * Adresse à taper à la main : sans `https://` ni `?code=…` (le code est affiché à part).
+ * @param {string} url
+ */
+function shortJoinUrl(url) {
+  return url.replace(/^https?:\/\//, '').replace(/[?#].*$/, '');
 }
 
 const state = {
@@ -155,13 +163,16 @@ function render() {
             { class: 'card' },
             h('p', { class: 'eyebrow' }, 'Code de salle'),
             h('p', { class: 'room-code' }, state.code),
-            h('p', { class: 'note' }, 'Sur les téléphones (même Wi-Fi) :'),
-            h('p', { class: 'join-url' }, state.joinUrl),
+            h('p', { class: 'note' }, 'Scannez le QR code avec le téléphone :'),
             h('img', {
               class: 'qr',
               src: `/api/games/${state.code}/qr`,
               alt: `QR code pour rejoindre la salle ${state.code}`,
             }),
+            // Sans caméra, façon jackbox.tv : une adresse courte, puis le code à taper
+            h('p', { class: 'note' }, 'Pas de caméra ? Allez sur'),
+            h('p', { class: 'join-url' }, shortJoinUrl(state.joinUrl)),
+            h('p', { class: 'note' }, `et entrez le code ${state.code}`),
           ),
           h(
             'section',

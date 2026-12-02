@@ -8,12 +8,14 @@ Un seul service Node (`npm start`) qui sert tout sur la même adresse :
 
 | URL | Contenu |
 |---|---|
-| `/` | Écran commun (build de `screen/`, `screen/dist`) |
+| `/` | Écran commun (build de `screen/`, `screen/dist`). En attendant : l'écran de test 1941 d'Alan (`phone/dist/dev.html`) |
 | `/play?code=XXXX` | Page téléphone (build de `phone/`, `phone/dist`) |
 | `/api/*` | API REST |
 | `/socket.io` | Temps réel |
 
-Tant qu'un front n'est pas buildé, le serveur démarre quand même : `/` affiche une page d'attente et `/play` répond 404.
+Tant qu'un front n'est pas buildé, le serveur démarre quand même et sert le client de test (`server/playtest/`).
+
+**Sans caméra** : l'écran affiche sous le QR code l'adresse courte `unlockers.onrender.com/play` et le code de salle à taper (comme jackbox.tv).
 
 **Pour Sara et Alan** : `npm run build` à la racine lance le script `build` de chaque workspace. Il faut donc un script `"build": "vite build"` dans `screen/package.json` et `phone/package.json`, et pour le téléphone `base: '/play/'` dans sa config Vite (ses fichiers sont servis sous `/play/`).
 
@@ -25,7 +27,9 @@ Tant qu'un front n'est pas buildé, le serveur démarre quand même : `/` affich
 4. L'adresse publique est `https://unlockers.onrender.com` (ou proche si le nom est pris). Les liens et QR codes l'utilisent automatiquement (`RENDER_EXTERNAL_URL`).
 5. Vérifier `https://<adresse>/api/health` → `{"status":"ok",…}`.
 
-Ensuite, chaque fusion dans `main` redéploie automatiquement (`autoDeploy`).
+Ensuite, chaque push sur la branche déployée redéploie automatiquement (`autoDeploy`).
+
+> **Branche déployée : `backend`** tant que la PR S4 n'est pas fusionnée dans `main`. Après la fusion, remettre `branch: main` dans `render.yaml`.
 
 ## Configuration (`render.yaml`)
 

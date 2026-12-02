@@ -6,7 +6,8 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    branch: main
+    # backend en attendant la fusion de la PR S4 dans main (repasser à main ensuite)
+    branch: backend
     # --include=dev : Vite (dépendance de dev de l'écran et du téléphone) sert au build
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
