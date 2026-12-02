@@ -56,10 +56,17 @@ function blueprint(view) {
  * @param {(action: unknown) => void} send
  */
 export function render(container, view, send) {
+  const mine = view.controls?.dirs ?? [];
+  // Une flèche qui n'est pas à moi reste visible mais grisée : on voit ce que fait l'autre pilote.
   const arrow = (/** @type {string} */ dir, /** @type {string} */ label) =>
     h(
       'button',
-      { type: 'button', class: 'chip pad', onclick: () => send({ type: 'move', dir }) },
+      {
+        type: 'button',
+        class: 'chip pad',
+        disabled: !mine.includes(dir),
+        onclick: () => send({ type: 'move', dir }),
+      },
       label,
     );
   mount(
@@ -76,7 +83,21 @@ export function render(container, view, send) {
       ? h(
           'section',
           { class: 'ctrl' },
-          h('p', { class: 'who' }, 'Vous pilotez l’agent'),
+          h(
+            'p',
+            { class: 'who' },
+            !view.controls.shared
+              ? 'Vous pilotez l’agent'
+              : mine.includes('up')
+                ? 'Vous pilotez : haut et bas'
+                : 'Vous pilotez : gauche et droite',
+          ),
+          view.controls.shared &&
+            h(
+              'p',
+              { class: 'note' },
+              'Un coéquipier tient les deux autres directions : annoncez chaque pas.',
+            ),
           h(
             'div',
             { class: 'dpad' },

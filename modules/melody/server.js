@@ -53,7 +53,10 @@ export function segments(state, slots) {
   let from = 0;
   listeners.forEach((slot, i) => {
     const size = Math.ceil((total - from) / (listeners.length - i));
-    result[slot] = { from, to: from + size - 1 };
+    // Les extraits se chevauchent d'une note (sauf le dernier) : les auditeurs doivent
+    // raccorder leurs morceaux en reconnaissant la note commune.
+    const overlap = i < listeners.length - 1 ? 1 : 0;
+    result[slot] = { from, to: Math.min(total - 1, from + size - 1 + overlap) };
     from += size;
   });
   return result;

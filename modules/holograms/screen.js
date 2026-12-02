@@ -13,7 +13,7 @@ const LAYER = '__hologramsLayer';
 
 /** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
 const IMAGES = Object.freeze({
-  'neo-bg': new URL('../kit/backgrounds/neo-paris-2087.webp', import.meta.url).href,
+  'holograms-bg': new URL('./assets/background.webp', import.meta.url).href,
   'holograms-figure': new URL('./assets/hologram.webp', import.meta.url).href,
 });
 
@@ -22,7 +22,7 @@ const IMAGES = Object.freeze({
  * @param {{ founders: { number: number, name: string, lines: string[] }[], solved: boolean, unmasked: number | null }} view
  */
 export function render(scene, view) {
-  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'neo-bg');
+  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'holograms-bg');
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   layer.add(

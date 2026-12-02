@@ -13,7 +13,7 @@ const LAYER = '__melodyLayer';
 
 /** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
 const IMAGES = Object.freeze({
-  'neo-bg': new URL('../kit/backgrounds/neo-paris-2087.webp', import.meta.url).href,
+  'melody-bg': new URL('./assets/background.webp', import.meta.url).href,
 });
 
 /**
@@ -21,7 +21,7 @@ const IMAGES = Object.freeze({
  * @param {{ total: number, attempts: number, solved: boolean }} view
  */
 export function render(scene, view) {
-  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'neo-bg');
+  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'melody-bg');
   const color = view.solved ? C.ok : C.neon;
 
   const g = scene.add.graphics();

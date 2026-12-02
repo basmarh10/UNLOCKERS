@@ -27,7 +27,9 @@ import { randInt, shuffle } from '../kit/rng.js';
  * @property {Cell[]} traps
  * @property {number} clock
  * @property {number} pilotIndex
- * @property {Slot} pilot
+ * @property {Slot} pilot           pilote (à 4 joueurs : gauche et droite seulement)
+ * @property {number | null} vPilotIndex  second pilote, haut et bas (4 joueurs), sinon null
+ * @property {Slot | null} vPilot
  * @property {string | null} flash  dernier incident ('wall' | 'drone' | 'trap'), pour l'écran
  * @property {boolean} solved
  */
@@ -112,8 +114,8 @@ function wallsOf(state, c) {
  * @param {readonly Slot[]} slots
  */
 function piecesBySlot(state, slots) {
-  const pilot = pilotOf(state, slots);
-  const others = slots.filter((s) => s !== pilot);
+  const pilots = [pilotOf(state, slots), vPilotOf(state, slots)];
+  const others = slots.filter((s) => !pilots.includes(s));
   const half = Math.ceil(state.size / 2);
   /** @type {Record<string, { cols?: [number, number], traps?: boolean }>} */
   const bySlot = {};
@@ -124,7 +126,7 @@ function piecesBySlot(state, slots) {
     bySlot[others[0]] = { cols: [0, half - 1] };
     bySlot[others[1]] = { cols: [half, state.size - 1] };
     if (state.traps.length) {
-      const holder = others.length > 2 ? others[2] : others[0];
+      const holder = others.length > 2 ? others[2] : others[others.length - 1];
       bySlot[holder] = { ...(bySlot[holder] ?? {}), traps: true };
     }
   }
@@ -140,6 +142,33 @@ export function pilotOf(state, slots) {
   return slots.includes(state.pilot)
     ? state.pilot
     : /** @type {Slot} */ (controllerAt(slots, state.pilotIndex));
+}
+
+/**
+ * Second pilote (haut et bas) à 4 joueurs ; null sinon.
+ * @param {DronesState} state
+ * @param {readonly Slot[]} slots
+ * @returns {Slot | null}
+ */
+export function vPilotOf(state, slots) {
+  if (state.vPilotIndex === null || slots.length < 4) return null;
+  return state.vPilot && slots.includes(state.vPilot)
+    ? state.vPilot
+    : /** @type {Slot} */ (controllerAt(slots, state.vPilotIndex));
+}
+
+/** Directions qu'une place peut jouer. */
+export function dirsOf(
+  /** @type {DronesState} */ state,
+  /** @type {Slot} */ slot,
+  /** @type {readonly Slot[]} */ slots,
+) {
+  const pilot = pilotOf(state, slots);
+  const vPilot = vPilotOf(state, slots);
+  if (!vPilot) return slot === pilot ? ['up', 'down', 'left', 'right'] : [];
+  if (slot === pilot) return ['left', 'right'];
+  if (slot === vPilot) return ['up', 'down'];
+  return [];
 }
 
 /**
@@ -201,6 +230,8 @@ export default {
       clock: 0,
       pilotIndex: 1,
       pilot: /** @type {Slot} */ (controllerAt(slots, 1)),
+      vPilotIndex: n >= 4 ? 3 : null,
+      vPilot: n >= 4 ? /** @type {Slot} */ (controllerAt(slots, 3)) : null,
       flash: null,
       solved: false,
     };
@@ -227,7 +258,8 @@ export default {
     const piece = piecesBySlot(state, slots)[slot];
     /** @type {any} */
     const view = { size: state.size, pilot, solved: state.solved };
-    if (slot === pilot) view.controls = true;
+    const dirs = dirsOf(state, slot, slots);
+    if (dirs.length) view.controls = { dirs, shared: dirs.length < 4 };
     if (piece?.cols) {
       const [from, to] = piece.cols;
       view.blueprint = { from, to, cells: [] };
@@ -263,12 +295,13 @@ export default {
    * @param {Slot[]} [slots]
    */
   handleAction(state, slot, action, slots) {
-    const pilot = slots ? pilotOf(state, slots) : state.pilot;
-    if (slot !== pilot) throw new Error('Seul le pilote déplace l’agent');
+    const present = slots ?? [state.pilot, ...(state.vPilot ? [state.vPilot] : [])];
     const a = /** @type {{ type?: unknown, dir?: unknown }} */ (action ?? {});
     if (a.type !== 'move' || typeof a.dir !== 'string' || !(a.dir in DIRS)) {
       throw new Error('Action inconnue');
     }
+    if (!dirsOf(state, slot, present).includes(a.dir))
+      throw new Error('Ce n’est pas votre direction');
     if (state.solved) throw new Error('Déjà sorti');
     const { dx, dy } = DIRS[/** @type {keyof typeof DIRS} */ (a.dir)];
     const next = { x: state.agent.x + dx, y: state.agent.y + dy };
@@ -313,7 +346,9 @@ export const debug = {
     return `Chemin : ${shortestPath(state).join(' → ')}${traps ? ` · pièges : ${traps}` : ''}`;
   },
   solve(state, slots) {
-    const pilot = pilotOf(state, slots);
-    return shortestPath(state).map((dir) => [pilot, { type: 'move', dir }]);
+    return shortestPath(state).map((dir) => [
+      /** @type {Slot} */ (slots.find((s) => dirsOf(state, s, slots).includes(dir))),
+      { type: 'move', dir },
+    ]);
   },
 };

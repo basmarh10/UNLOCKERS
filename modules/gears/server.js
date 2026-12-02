@@ -27,6 +27,7 @@ import { pick, randInt, shuffle } from '../kit/rng.js';
  * @property {number} operatorIndex
  * @property {Slot} operator
  * @property {boolean} solved
+ * @property {boolean} riddles  indices à interpréter (3 joueurs et plus)
  */
 
 export const ANIMALS = Object.freeze([
@@ -39,9 +40,25 @@ export const ANIMALS = Object.freeze([
   'Loup',
   'Paon',
 ]);
+/** Animaux désignés par une énigme (3 joueurs et plus). */
+export const ANIMAL_RIDDLES = Object.freeze({
+  Lion: 'le roi des animaux',
+  Aigle: 'l’oiseau qui fixe le soleil',
+  Cheval: 'la monture du condottiere',
+  Dragon: 'la bête qui crache le feu',
+  Griffon: 'moitié aigle, moitié lion',
+  Cerf: 'l’animal qui porte des bois',
+  Loup: 'celui qui hurle à la lune',
+  Paon: 'l’oiseau qui fait la roue',
+});
+/** Sens de rotation désigné par le cadran solaire (3 joueurs et plus). */
+export const DIR_RIDDLES = Object.freeze({
+  cw: 'dans le même sens que l’ombre d’un cadran solaire au fil du jour',
+  ccw: 'dans le sens contraire de l’ombre d’un cadran solaire au fil du jour',
+});
 export const DIR_FR = Object.freeze({
-  cw: 'sens des aiguilles d’une montre',
-  ccw: 'sens inverse des aiguilles d’une montre',
+  cw: 'dans le sens des aiguilles d’une montre',
+  ccw: 'dans le sens inverse des aiguilles d’une montre',
 });
 
 /** @param {Dir} d */
@@ -114,6 +131,7 @@ export default {
       operatorIndex,
       operator: /** @type {Slot} */ (controllerAt(slots, operatorIndex)),
       solved: false,
+      riddles: slots.length >= 3,
     };
   },
 
@@ -122,9 +140,11 @@ export default {
     const mine = distribute(pieceOrder(state), slots)[slot] ?? [];
     /** @type {any} */
     const view = { operator, solved: state.solved };
-    if (mine.includes('cracked')) view.cracked = state.cracked;
-    if (mine.includes('note')) view.note = DIR_FR[state.wing];
-    if (mine.includes('axle')) view.axle = state.axle;
+    const name = (/** @type {string} */ a) =>
+      state.riddles ? ANIMAL_RIDDLES[/** @type {keyof typeof ANIMAL_RIDDLES} */ (a)] : a;
+    if (mine.includes('cracked')) view.cracked = name(state.cracked);
+    if (mine.includes('note')) view.note = (state.riddles ? DIR_RIDDLES : DIR_FR)[state.wing];
+    if (mine.includes('axle') && state.axle) view.axle = state.axle.map(name);
     if (slot === operator) view.controls = true;
     return view;
   },

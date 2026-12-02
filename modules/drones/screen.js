@@ -19,7 +19,7 @@ const LAYER = '__dronesLayer';
 
 /** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
 const IMAGES = Object.freeze({
-  'neo-bg': new URL('../kit/backgrounds/neo-paris-2087.webp', import.meta.url).href,
+  'drones-bg': new URL('./assets/background.webp', import.meta.url).href,
   'drones-drone': new URL('./assets/drone.webp', import.meta.url).href,
 });
 const MESSAGES = {
@@ -33,7 +33,7 @@ const MESSAGES = {
  * @param {any} view
  */
 export function render(scene, view) {
-  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'neo-bg');
+  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'drones-bg');
 
   const cell = Math.floor(330 / view.size);
   const ox = 480 - (cell * view.size) / 2;
