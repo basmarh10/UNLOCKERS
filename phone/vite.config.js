@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 
 const BACKEND = 'http://localhost:3000';
@@ -8,6 +9,16 @@ const BACKEND = 'http://localhost:3000';
  */
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/play/' : '/',
+  build: {
+    rollupOptions: {
+      // dev.html (écran de test d'Alan) est livré aussi : en attendant l'écran de Sara,
+      // le serveur le sert à la racine (/), voir server/src/static.js.
+      input: {
+        main: fileURLToPath(new URL('index.html', import.meta.url)),
+        dev: fileURLToPath(new URL('dev.html', import.meta.url)),
+      },
+    },
+  },
   server: {
     port: 5174,
     strictPort: true,
