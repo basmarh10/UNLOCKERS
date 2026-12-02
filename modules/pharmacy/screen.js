@@ -171,10 +171,13 @@ export function render(scene, view) {
 /**
  * Animation du module après une action : l'armoire tremble sur une erreur,
  * s'illumine quand le module est résolu.
+ * Accepte le résultat seul (`'error'`) ou le payload `module:result` (`{ result: 'error' }`) :
+ * le PLAN ne précise pas encore la forme, à trancher en équipe.
  * @param {any} scene Phaser.Scene
- * @param {'ok' | 'error' | 'solved'} result
+ * @param {'ok' | 'error' | 'solved' | { result: 'ok' | 'error' | 'solved' }} outcome
  */
-export function onResult(scene, result) {
+export function onResult(scene, outcome) {
+  const result = typeof outcome === 'string' ? outcome : outcome?.result;
   const layer = scene[LAYER];
   if (!layer) return;
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;

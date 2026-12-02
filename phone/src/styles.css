@@ -422,3 +422,110 @@ body {
   background: #2c2614;
   color: var(--brass);
 }
+
+/* Habillage du module télégramme (modules/telegram/phone.js, Basma) aux couleurs du téléphone.
+   Le module n'apporte pas de CSS : la page téléphone fournit le style des classes tg-*. */
+.tg-module {
+  display: grid;
+  gap: 12px;
+}
+.tg-piece {
+  background: var(--paper);
+  color: var(--paper-ink);
+  font-family: var(--f-doc);
+  padding: 12px 14px;
+  border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+  display: grid;
+  gap: 8px;
+}
+.tg-piece h3 {
+  margin: 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.tg-piece p {
+  margin: 0;
+}
+.tg-codebook {
+  border-collapse: collapse;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.tg-codebook td {
+  padding: 3px 4px;
+  border-bottom: 1px dotted rgba(43, 33, 24, 0.3);
+}
+.tg-code {
+  letter-spacing: 0.1em;
+}
+.tg-char {
+  font-family: var(--f-han);
+  font-size: 1.2rem;
+}
+.tg-key-value {
+  font-size: 2rem;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+.tg-composed {
+  font-family: var(--f-han);
+  font-size: 2rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+  border: 1px dashed var(--paper-ink);
+  border-radius: 4px;
+  padding: 6px;
+}
+.tg-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.tg-key {
+  font-family: var(--f-han);
+  font-size: 1.4rem;
+  line-height: 1.1;
+  display: grid;
+  gap: 2px;
+  padding: 8px 2px 6px;
+  min-height: 56px;
+  background: #f6eedb;
+  color: var(--paper-ink);
+  border: 1px solid rgba(43, 33, 24, 0.35);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tg-key small {
+  font-family: var(--f-body);
+  font-size: 0.62rem;
+  color: #6b5a44;
+}
+.tg-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+}
+.tg-actions button {
+  font: inherit;
+  font-family: var(--f-body);
+  font-weight: 600;
+  min-height: 48px;
+  border-radius: 8px;
+  border: 1px solid var(--paper-ink);
+  background: transparent;
+  color: var(--paper-ink);
+  cursor: pointer;
+}
+.tg-actions .tg-send {
+  background: var(--lacquer);
+  border-color: var(--lacquer);
+  color: #fff3ea;
+}
+.tg-module button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

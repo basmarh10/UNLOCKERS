@@ -1,14 +1,34 @@
 // @ts-check
 /**
- * Rendu téléphone de chaque module (`modules/<id>/phone.js`).
- * On n'importe QUE les fichiers phone.js : jamais server.js, qui contient les solutions.
+ * Modules connus du téléphone, découverts automatiquement dans modules/<id>/ :
+ * ajouter un module (le sien ou celui d'un autre) ne demande aucune modification ici.
+ *
+ * On n'importe QUE phone.js (rendu) et config.json (nom affiché) : jamais server.js,
+ * qui contient les solutions et ne doit pas finir dans le téléphone.
  */
-import pharmacy from '@unlockers/modules/pharmacy/phone.js';
+
+/** @type {Record<string, { render?: Function, default?: { render?: Function } }>} */
+const phoneFiles = import.meta.glob('../../modules/*/phone.js', { eager: true });
+/** @type {Record<string, { default: { id: string, name: string } }>} */
+const configFiles = import.meta.glob('../../modules/*/config.json', { eager: true });
+
+/** @param {string} path ex. ../../modules/pharmacy/phone.js → pharmacy */
+const moduleIdOf = (path) => path.split('/').at(-2) ?? path;
 
 /**
+ * Rendu téléphone de chaque module : `render(container, view, send)`.
  * @type {Record<string, { render: (container: HTMLElement, view: any, send: (action: unknown) => void) => void }>}
  */
-export const PHONE_MODULES = { pharmacy };
+export const PHONE_MODULES = {};
+for (const [path, mod] of Object.entries(phoneFiles)) {
+  const render = mod.render ?? mod.default?.render;
+  if (typeof render === 'function')
+    PHONE_MODULES[moduleIdOf(path)] = { render: /** @type {any} */ (render) };
+}
 
-/** Nom affiché de chaque module (le téléphone ne lit pas les config.json du serveur). */
-export const MODULE_NAMES = { pharmacy: 'Pharmacie' };
+/** Nom affiché de chaque module (champ `name` de son config.json). */
+/** @type {Record<string, string>} */
+export const MODULE_NAMES = {};
+for (const [path, mod] of Object.entries(configFiles)) {
+  MODULE_NAMES[moduleIdOf(path)] = mod.default?.name ?? moduleIdOf(path);
+}
