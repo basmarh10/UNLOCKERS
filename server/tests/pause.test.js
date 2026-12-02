@@ -88,6 +88,33 @@ describe('Game : pause, retour, redistribution', () => {
     expect(game.act('P2', id, { type: 'noop' }).ok).toBe(false);
   });
 
+  it('après un départ, handleAction reçoit les places restantes (le remplaçant peut agir)', () => {
+    const module = game.moduleById(game.focusedModuleId);
+    const calls = [];
+    const original = module.definition.handleAction;
+    module.definition = {
+      ...module.definition,
+      handleAction: (state, slot, action, slots) => {
+        calls.push({ slot, slots });
+        return original(state, slot, action);
+      },
+    };
+    game.pause('P1');
+    game.dropSlot('P1');
+    game.act('P3', module.id, { type: 'noop' });
+    expect(calls).toEqual([{ slot: 'P3', slots: ['P2', 'P3'] }]);
+  });
+
+  it('player:view porte timeLeft, errors et maxErrors (le téléphone qui revient est à jour)', () => {
+    game.errors = 2;
+    game.tick();
+    expect(game.playerView('P1')).toMatchObject({
+      timeLeft: 299,
+      errors: 2,
+      maxErrors: DEFAULT_RULES.maxErrors,
+    });
+  });
+
   it('moins de 2 joueurs restants : défaite not_enough_players', () => {
     setup(2);
     game.pause('P2');

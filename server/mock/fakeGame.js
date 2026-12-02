@@ -149,6 +149,9 @@ export class FakeGame {
         controls: ['ok', 'error', 'solve'],
       },
       paused: this.paused,
+      timeLeft: this.timeLeft,
+      errors: this.errors,
+      maxErrors: this.maxErrors,
     };
   }
 }

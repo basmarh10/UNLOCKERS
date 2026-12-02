@@ -90,7 +90,13 @@ describe('Socket.IO : pause, reconnexion, redistribution, Rejouer', () => {
     const state = waitFor(screen, EVENTS.GAME_STATE, (s) => s.paused.length === 0);
     const view = await reconnect('P2');
     expect(await resumed).toEqual({ redistributed: false });
-    expect(view).toMatchObject({ paused: false, view: { slot: 'P2' } });
+    expect(view).toMatchObject({
+      paused: false,
+      view: { slot: 'P2' },
+      timeLeft: 300,
+      errors: 0,
+      maxErrors: 3,
+    });
     expect((await state).players.every((p) => p.connected)).toBe(true);
     // Le minuteur de 60 s est bien annulé : pas de redistribution plus tard
     await expectSilence(screen, EVENTS.GAME_RESUMED, GRACE_MS + 100);

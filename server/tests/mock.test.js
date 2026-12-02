@@ -168,6 +168,9 @@ describe('mock-server', () => {
         modules: expect.any(Array),
         view: expect.objectContaining({ slot: 'P2' }),
         paused: expect.any(Boolean),
+        timeLeft: expect.any(Number),
+        errors: expect.any(Number),
+        maxErrors: expect.any(Number),
       });
     }
   });

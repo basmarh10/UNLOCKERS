@@ -255,7 +255,7 @@ export default {
 | `player:joined` | le téléphone | `{ playerId, slot }` | Confirme la place (à stocker pour la reconnexion) |
 | `lobby:update` | tous | `{ players: [{ slot, nickname, connected }], canStart }` | Lobby en direct |
 | `game:state` | écran | `{ status, timeLeft, errors, maxErrors, focusedModuleId, modules: [{ id, status, view }], players, paused: [{ slot, resumeDeadline }] }` | État complet pour l'écran (`paused` vide = la partie tourne) |
-| `player:view` | chaque téléphone | `{ status, focusedModuleId, modules: [{ id, status }], view, paused }` | Vue propre à ce joueur pour le module en focus (`paused: true` = actions refusées) |
+| `player:view` | chaque téléphone | `{ status, focusedModuleId, modules: [{ id, status }], view, paused, timeLeft, errors, maxErrors }` | Vue propre à ce joueur pour le module en focus (`paused: true` = actions refusées) |
 | `module:result` | tous | `{ moduleId, slot, result }` | Pour les animations et les vibrations (`slot: null` si le résultat vient du chrono du serveur, ex. coffre-fort) |
 | `game:tick` | tous | `{ timeLeft }` | Chrono, une fois par seconde |
 | `game:paused` | tous | `{ reason: 'player_disconnected', slot, resumeDeadline }` | Pause sur déconnexion |
