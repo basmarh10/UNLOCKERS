@@ -7,8 +7,12 @@
  *   /api/*   → API REST (routes déclarées avant)
  *   /socket.io → Socket.IO (intercepté par le serveur HTTP avant Express)
  *
- * Un dossier absent (front pas encore buildé) est simplement ignoré : `/` affiche alors une
- * page d'attente, pour que le déploiement marche avant la fin de l'écran et du téléphone.
+ * Sans build de l'écran, `/` sert l'écran de test d'Alan s'il est livré avec le téléphone
+ * (`phone/dist/dev.html`, thème 1941).
+ *
+ * Un dossier absent (front pas encore buildé) est remplacé par le **client de test**
+ * (`server/playtest/`, d'après les maquettes) : on peut jouer en conditions réelles, en local
+ * ou en ligne, avant la fin de l'écran Phaser et de la page téléphone.
  */
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -17,6 +21,10 @@ import express from 'express';
 import { PLAY_PATH } from '@unlockers/shared';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+
+/** Client de test (écran + téléphone en HTML/JS simple) et contrat partagé qu'il importe. */
+export const PLAYTEST_DIR = join(ROOT, 'server/playtest');
+const SHARED_DIR = join(ROOT, 'shared');
 
 /** Dossiers de build par défaut, à la racine du monorepo. */
 export const DEFAULT_STATIC_DIRS = Object.freeze({
@@ -39,15 +47,6 @@ function spa(dir) {
   return router;
 }
 
-/** Page affichée à `/` tant que l'écran commun n'est pas buildé. */
-const WAITING_PAGE = `<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UNLOCKERS</title></head>
-<body style="font-family:system-ui,sans-serif;background:#0b0f19;color:#e8ecf4;display:grid;place-items:center;min-height:100vh;margin:0">
-<main style="text-align:center;padding:16px"><h1>UNLOCKERS</h1>
-<p>Le serveur tourne. L'écran commun n'est pas encore buildé (<code>screen/dist</code>).</p>
-<p><a style="color:#3EF0FF" href="/api/health">/api/health</a></p></main></body></html>`;
-
 /**
  * Branche les fronts buildés sur l'application Express.
  * @param {import('express').Express} app
@@ -58,9 +57,22 @@ export function mountStatic(app, dirs = DEFAULT_STATIC_DIRS) {
   const hasPhone = Boolean(dirs.phone && existsSync(join(dirs.phone, 'index.html')));
   const hasScreen = Boolean(dirs.screen && existsSync(join(dirs.screen, 'index.html')));
 
+  if (!hasScreen || !hasPhone) {
+    // Seuls les fichiers du contrat utiles au navigateur, jamais les modules (solutions)
+    app.use('/playtest/shared', express.static(SHARED_DIR, { index: false, extensions: [] }));
+    app.use('/playtest', express.static(PLAYTEST_DIR, { index: false }));
+  }
   if (hasPhone) app.use(PLAY_PATH, spa(/** @type {string} */ (dirs.phone)));
+  else
+    app.get([PLAY_PATH, `${PLAY_PATH}/`], (_req, res) =>
+      res.sendFile(join(PLAYTEST_DIR, 'play.html')),
+    );
+  // Sans écran buildé : l'écran de test d'Alan (livré avec le téléphone), sinon le client de test
+  const phoneScreen = hasPhone ? join(/** @type {string} */ (dirs.phone), 'dev.html') : null;
   if (hasScreen) app.use('/', spa(/** @type {string} */ (dirs.screen)));
-  else app.get('/', (_req, res) => res.type('html').send(WAITING_PAGE));
+  else if (phoneScreen && existsSync(phoneScreen))
+    app.get('/', (_req, res) => res.sendFile(phoneScreen));
+  else app.get('/', (_req, res) => res.sendFile(join(PLAYTEST_DIR, 'screen.html')));
 
   return { screen: hasScreen, phone: hasPhone };
 }

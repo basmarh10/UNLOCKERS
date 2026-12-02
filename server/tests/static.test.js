@@ -67,15 +67,36 @@ describe('production : un seul serveur sert l’écran, le téléphone et l’AP
   });
 });
 
-describe('production : fronts pas encore buildés', () => {
-  it('/ affiche une page d’attente, /play n’est pas servi', async () => {
+describe('production : fronts pas encore buildés → client de test', () => {
+  it('/ → écran de test, /play → téléphone de test, contrat partagé servi, modules jamais', async () => {
     const server = createServer({ staticDirs: { screen: '/nulle/part', phone: '/nulle/part' } });
     expect(server.served).toEqual({ screen: false, phone: false });
     const home = await request(server.app).get('/');
     expect(home.status).toBe(200);
-    expect(home.text).toContain('UNLOCKERS');
-    expect((await request(server.app).get('/play')).status).toBe(404);
+    expect(home.text).toContain('/playtest/screen.js');
+    const play = await request(server.app).get('/play?code=AB2C');
+    expect(play.status).toBe(200);
+    expect(play.text).toContain('/playtest/play.js');
+    expect((await request(server.app).get('/playtest/common.js')).status).toBe(200);
+    const events = await request(server.app).get('/playtest/shared/events.js');
+    expect(events.status).toBe(200);
+    expect(events.text).toContain('screen:join');
+    // Les solutions des modules ne sont jamais servies
+    expect((await request(server.app).get('/playtest/modules/vault/server.js')).status).toBe(404);
+    expect((await request(server.app).get('/modules/vault/server.js')).status).toBe(404);
     await server.close();
+  });
+
+  it('téléphone buildé avec dev.html mais pas d’écran : / sert l’écran de test d’Alan', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'unlockers-devscreen-'));
+    mkdirSync(join(dir, 'phone'));
+    writeFileSync(join(dir, 'phone', 'index.html'), '<title>TELEPHONE</title>');
+    writeFileSync(join(dir, 'phone', 'dev.html'), '<title>ECRAN 1941</title>');
+    const server = createServer({ staticDirs: { screen: null, phone: join(dir, 'phone') } });
+    expect((await request(server.app).get('/')).text).toContain('ECRAN 1941');
+    expect((await request(server.app).get('/play/')).text).toContain('TELEPHONE');
+    await server.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('sans staticDirs (dev, tests) : rien n’est servi hors API', async () => {
