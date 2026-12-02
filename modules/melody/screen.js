@@ -4,20 +4,24 @@
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
  * `view` : `{ total, attempts, solved }`.
  */
+import { prepareLayer } from '../kit/assets.js';
 
 const C = Object.freeze({ wall: 0x0b1424, neon: 0x4fd1ff, ok: 0x6fe3a1 });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__melodyLayer';
 
+/** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
+const IMAGES = Object.freeze({
+  'neo-bg': new URL('../kit/backgrounds/neo-paris-2087.webp', import.meta.url).href,
+});
+
 /**
  * @param {any} scene Phaser.Scene
  * @param {{ total: number, attempts: number, solved: boolean }} view
  */
 export function render(scene, view) {
-  scene[LAYER]?.destroy(true);
-  const layer = scene.add.container(0, 0);
-  scene[LAYER] = layer;
+  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'neo-bg');
   const color = view.solved ? C.ok : C.neon;
 
   const g = scene.add.graphics();

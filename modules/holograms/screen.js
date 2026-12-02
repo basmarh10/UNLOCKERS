@@ -4,20 +4,25 @@
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
  * `view` : `{ founders: [{ number, name, lines }], solved, unmasked }`.
  */
+import { prepareLayer } from '../kit/assets.js';
 
 const C = Object.freeze({ holo: 0x4fd1ff, base: 0x1f3a5c, red: 0xff4f6d });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__hologramsLayer';
 
+/** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
+const IMAGES = Object.freeze({
+  'neo-bg': new URL('../kit/backgrounds/neo-paris-2087.webp', import.meta.url).href,
+  'holograms-figure': new URL('./assets/hologram.webp', import.meta.url).href,
+});
+
 /**
  * @param {any} scene Phaser.Scene
  * @param {{ founders: { number: number, name: string, lines: string[] }[], solved: boolean, unmasked: number | null }} view
  */
 export function render(scene, view) {
-  scene[LAYER]?.destroy(true);
-  const layer = scene.add.container(0, 0);
-  scene[LAYER] = layer;
+  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'neo-bg');
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   layer.add(
@@ -35,15 +40,23 @@ export function render(scene, view) {
     const caught = view.unmasked === f.number;
     const color = caught ? C.red : C.holo;
     const figure = scene.add.container(x, 0);
-    const g = scene.add.graphics();
-    // Socle et faisceau du projecteur
-    g.fillStyle(C.base, 1).fillEllipse(0, 330, 110, 26);
-    g.fillStyle(color, 0.08).fillTriangle(-50, 330, 50, 330, 0, 160);
-    // Silhouette
-    g.fillStyle(color, 0.35).fillCircle(0, 192, 24);
-    g.fillRoundedRect(-34, 220, 68, 96, 22);
-    g.lineStyle(2, color, 0.9).strokeCircle(0, 192, 24).strokeRoundedRect(-34, 220, 68, 96, 22);
-    figure.add(g);
+    if (scene.textures.exists('holograms-figure')) {
+      // Hologramme dessiné (fond noir lumineux) : mode additif, le noir disparaît.
+      const img = scene.add.image(0, 345, 'holograms-figure').setOrigin(0.5, 1);
+      img.setScale(205 / img.height).setBlendMode('ADD');
+      if (caught) img.setTint(0xff6f8a);
+      figure.add(img);
+    } else {
+      const g = scene.add.graphics();
+      // Socle et faisceau du projecteur
+      g.fillStyle(C.base, 1).fillEllipse(0, 330, 110, 26);
+      g.fillStyle(color, 0.08).fillTriangle(-50, 330, 50, 330, 0, 160);
+      // Silhouette
+      g.fillStyle(color, 0.35).fillCircle(0, 192, 24);
+      g.fillRoundedRect(-34, 220, 68, 96, 22);
+      g.lineStyle(2, color, 0.9).strokeCircle(0, 192, 24).strokeRoundedRect(-34, 220, 68, 96, 22);
+      figure.add(g);
+    }
     layer.add(figure);
     if (!calm) {
       scene.tweens.add({

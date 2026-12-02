@@ -3,8 +3,15 @@
  * Énigme « Les engrenages » (rendu sur l'écran commun, Phaser 3, Alan).
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
  * `view` : `{ paths: { A: string[], B: string[] }, solved, engaged }`.
+ * Direction artistique : bande dessinée noire, décor de l'atelier (modules/kit/backgrounds).
  */
+import { comicCaption, prepareLayer } from '../kit/assets.js';
 
+const IMAGES = Object.freeze({
+  'florence-bg': new URL('../kit/backgrounds/florence-1503.webp', import.meta.url).href,
+  'gears-gear': new URL('./assets/gear.webp', import.meta.url).href,
+});
+const INK = 0x0b0b0c;
 const C = Object.freeze({ wood: 0x6b4a2b, brass: 0xc9a24a, dark: 0x3b2a18, sail: 0xe9d9b4 });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_DOC = "'Special Elite', 'Courier New', monospace";
@@ -22,6 +29,13 @@ const WING = { x: 830, y: 300 };
  */
 function gear(scene, x, y, r, color) {
   const box = scene.add.container(x, y);
+  if (scene.textures.exists('gears-gear')) {
+    const img = scene.add.image(0, 0, 'gears-gear');
+    img.setScale((r * 2.2) / img.width);
+    if (color === C.brass) img.setTint(0xffe3a0); // manivelle et aile : roues dorées
+    box.add(img);
+    return box;
+  }
   const g = scene.add.graphics();
   const teeth = Math.max(8, Math.round(r / 4));
   g.fillStyle(color, 1);
@@ -43,22 +57,14 @@ function gear(scene, x, y, r, color) {
  * @param {{ paths: { A: string[], B: string[] }, solved: boolean, engaged: { path: string, dir: string } | null }} view
  */
 export function render(scene, view) {
-  scene[LAYER]?.destroy(true);
-  const layer = scene.add.container(0, 0);
-  scene[LAYER] = layer;
+  const { layer, ready } = prepareLayer(scene, LAYER, view, IMAGES, render, 'florence-bg');
   const g = scene.add.graphics();
   layer.add(g);
-  g.fillStyle(0x2b1f14, 1).fillRoundedRect(70, 110, 820, 400, 12);
-  g.lineStyle(2, C.brass, 0.4).strokeRoundedRect(78, 118, 804, 384, 10);
-  layer.add(
-    scene.add
-      .text(480, 136, 'LA MACHINE VOLANTE  ·  ENGRENAGES', {
-        fontFamily: FONT_DISPLAY,
-        fontSize: '20px',
-        color: '#c9a24a',
-      })
-      .setOrigin(0.5),
-  );
+  // Planche de bois sombre où Léonard monte son mécanisme
+  g.fillStyle(INK, 0.5).fillRect(76, 116, 820, 380);
+  g.fillStyle(0x2b1f14, ready ? 0.82 : 1).fillRect(70, 110, 820, 380);
+  g.lineStyle(5, INK, 1).strokeRect(70, 110, 820, 380);
+  comicCaption(scene, layer, 480, 110, 'La machine volante : faites monter l’aile');
 
   /** @type {any[]} */
   const spinning = [];
@@ -98,7 +104,13 @@ export function render(scene, view) {
       if (view.engaged?.path === id) spinning.push(wheel);
       layer.add(
         scene.add
-          .text(x, y + r + 16, name, { fontFamily: FONT_DOC, fontSize: '14px', color: '#e8dcc0' })
+          .text(x, y + r + 16, name, {
+            fontFamily: FONT_DOC,
+            fontSize: '14px',
+            color: '#e8dcc0',
+            backgroundColor: '#0b0b0c',
+            padding: { x: 4, y: 1 },
+          })
           .setOrigin(0.5),
       );
     });

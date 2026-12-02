@@ -1,38 +1,54 @@
 // @ts-check
 /**
- * Module 1 : la pharmacie (rendu sur l'écran commun, Phaser 3). Fiche : docs/modules/pharmacie.md.
+ * Énigme « La pharmacie » (rendu sur l'écran commun, Phaser 3, Alan).
+ * Direction artistique : bande dessinée noire (docs/direction-artistique-enigmes.md).
  *
  * Contrat (PLAN.md) : `render(scene, view)` et `onResult(scene, result)`.
  * `view` vient de `screenView` (server.js) : `{ bottles: [{ index, color, symbol }] }`.
  * Le module dessine dans un conteneur à lui, dans une zone de 960 × 540 : la coquille
  * (scène, chrono, sons, transitions) reste celle de l'écran commun.
+ *
+ * Images (modules/pharmacy/assets) : décor, flacon, bouchon blanc teinté par le jeu.
+ * Tant qu'elles ne sont pas chargées, un dessin de secours s'affiche.
  */
+import { hasTextures, loadTextures } from '../kit/assets.js';
+
+const IMAGES = Object.freeze({
+  'pharmacy-bg': new URL('./assets/background.webp', import.meta.url).href,
+  'pharmacy-bottle': new URL('./assets/bottle.webp', import.meta.url).href,
+  'pharmacy-stopper': new URL('./assets/stopper.webp', import.meta.url).href,
+});
+
+/** Position de l'étiquette et du goulot dans l'image du flacon (fractions de sa taille). */
+const BOTTLE_LAYOUT = Object.freeze({ labelY: 0.62, labelW: 0.8, neckY: 0.09, neckW: 0.7 });
 
 const CAP_HEX = Object.freeze({
-  red: 0xb3362b,
-  green: 0x4f8a5b,
-  blue: 0x3f6aa8,
-  amber: 0xd08a2c,
-  white: 0xe8e2d4,
+  red: 0xc0392b,
+  green: 0x3f9a5c,
+  blue: 0x3f6ab8,
+  amber: 0xe09a2c,
+  white: 0xf2ede0,
 });
 
 const C = Object.freeze({
-  paper: 0xe8dcc0,
-  paperInk: 0x2b2118,
-  wood: 0x3a2616,
-  woodDark: 0x24170d,
-  back: 0x140d07,
-  glass: 0x3a2a18,
+  ink: 0x0b0b0c,
+  paper: 0xefe3c4,
+  paperInk: 0x201810,
+  lacquer: 0x5a1c16,
+  lacquerDark: 0x3a110d,
+  shelf: 0x6b2a1d,
+  back: 0x10140f,
+  glass: 0x7a3f12,
   jade: 0x6fae97,
-  brass: 0xc9a24a,
+  brass: 0xd4a94a,
 });
 
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_DOC = "'Special Elite', 'Courier New', monospace";
-const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 
-/** Nom de la propriété où le module garde son conteneur sur la scène. */
+/** Nom de la propriété où le module garde son conteneur et sa dernière vue. */
 const LAYER = '__pharmacyLayer';
+const LAST_VIEW = '__pharmacyView';
 
 /**
  * Dessine un symbole d'étiquette.
@@ -79,93 +95,157 @@ function drawSymbol(g, type, cx, cy, r, color, bg) {
 }
 
 /**
- * Dessine l'armoire et ses 6 flacons. Peut être rappelé à chaque nouvelle vue :
+ * Encadré de narration façon bande dessinée (crème, contour noir).
+ * @param {any} scene
+ * @param {any} layer
+ * @param {number} x
+ * @param {number} y
+ * @param {number} width
+ * @param {string} title
+ * @param {string} body
+ */
+function captionBox(scene, layer, x, y, width, title, body) {
+  const text = scene.add.text(x + 12, y + 34, body, {
+    fontFamily: FONT_DOC,
+    fontSize: '14px',
+    color: '#201810',
+    wordWrap: { width: width - 24 },
+    lineSpacing: 3,
+  });
+  const height = text.height + 46;
+  const g = scene.add.graphics();
+  g.fillStyle(C.ink, 1).fillRect(x + 5, y + 5, width, height); // ombre portée BD
+  g.fillStyle(C.paper, 1).fillRect(x, y, width, height);
+  g.lineStyle(3, C.ink, 1).strokeRect(x, y, width, height);
+  const head = scene.add.text(x + 12, y + 10, title, {
+    fontFamily: FONT_DISPLAY,
+    fontSize: '16px',
+    color: '#5a1c16',
+  });
+  layer.add([g, head, text]);
+}
+
+/**
+ * Dessine l'armoire et ses flacons. Peut être rappelé à chaque nouvelle vue :
  * l'ancien dessin est remplacé.
  * @param {any} scene Phaser.Scene
  * @param {{ bottles: { index: number, color: string, symbol: string }[] }} view
  * @returns {any} le conteneur Phaser du module
  */
 export function render(scene, view) {
-  scene[LAYER]?.destroy(true);
-  const layer = scene.add.container(0, 0);
-  scene[LAYER] = layer;
+  // Toujours le même conteneur : la coquille garde la main sur sa position et sa visibilité.
+  let layer = scene[LAYER];
+  if (layer?.scene) layer.removeAll(true);
+  else {
+    layer = scene.add.container(0, 0);
+    scene[LAYER] = layer;
+  }
+  scene[LAST_VIEW] = view;
+  const withImages = hasTextures(scene, IMAGES);
+  if (!withImages) {
+    // Quand les images arrivent, on redessine avec elles dans le même conteneur.
+    loadTextures(scene, IMAGES, () => {
+      if (scene[LAYER] === layer && layer.scene) render(scene, scene[LAST_VIEW]);
+    });
+  }
 
-  const x0 = 260;
-  const x1 = 700;
-  const y0 = 110;
-  const y1 = 522;
+  if (withImages) {
+    layer.add(scene.add.image(480, 270, 'pharmacy-bg').setDisplaySize(960, 540));
+  }
+
+  // Armoire en bois laqué, contours à l'encre
+  const x0 = 276;
+  const x1 = 684;
+  const y0 = 104;
+  const y1 = 524;
   const g = scene.add.graphics();
   layer.add(g);
-  g.fillStyle(C.woodDark, 1).fillRect(x0 - 14, y0, x1 - x0 + 28, y1 - y0);
-  g.fillStyle(C.wood, 1).fillRect(x0 - 14, y0, x1 - x0 + 28, 42);
-  g.fillStyle(C.back, 1).fillRect(x0, y0 + 42, x1 - x0, y1 - y0 - 50);
-  for (const y of [302, 494]) {
-    g.fillStyle(C.wood, 1).fillRect(x0 - 14, y, x1 - x0 + 28, 20);
-    g.fillStyle(0x000000, 0.35).fillRect(x0, y + 20, x1 - x0, 6);
+  g.fillStyle(C.ink, 0.55).fillRect(x0 - 6, y0 + 12, x1 - x0 + 36, y1 - y0); // ombre
+  g.fillStyle(C.lacquerDark, 1).fillRect(x0 - 16, y0, x1 - x0 + 32, y1 - y0);
+  g.fillStyle(C.lacquer, 1).fillRect(x0 - 16, y0, x1 - x0 + 32, 44);
+  g.fillStyle(C.back, 1).fillRect(x0, y0 + 50, x1 - x0, y1 - y0 - 58);
+  g.fillStyle(C.jade, 0.08).fillRect(x0, y0 + 50, (x1 - x0) / 2, y1 - y0 - 58); // reflet
+  for (const y of [304, 498]) {
+    g.fillStyle(C.shelf, 1).fillRect(x0 - 16, y, x1 - x0 + 32, 18);
+    g.lineStyle(3, C.ink, 1).strokeRect(x0 - 16, y, x1 - x0 + 32, 18);
   }
+  g.lineStyle(4, C.ink, 1).strokeRect(x0 - 16, y0, x1 - x0 + 32, y1 - y0);
+  g.lineStyle(3, C.ink, 1).strokeRect(x0, y0 + 50, x1 - x0, y1 - y0 - 58);
+  // Plaque de laiton
+  g.fillStyle(C.brass, 1).fillRect(392, y0 + 9, 176, 28);
+  g.lineStyle(3, C.ink, 1).strokeRect(392, y0 + 9, 176, 28);
   layer.add(
     scene.add
-      .text(480, y0 + 21, '藥房  ·  PHARMACIE', {
+      .text(480, y0 + 23, '藥房 · PHARMACIE', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '22px',
-        color: '#c9a24a',
+        fontSize: '18px',
+        color: '#201810',
       })
       .setOrigin(0.5),
   );
 
   // 6 flacons : 3 par étagère ; 4 flacons (2 joueurs) : 2 par étagère.
   const perShelf = view.bottles.length <= 4 ? 2 : 3;
-  const columns = perShelf === 2 ? [400, 560] : [340, 480, 620];
+  const columns = perShelf === 2 ? [400, 560] : [352, 480, 608];
   view.bottles.forEach((bottle, i) => {
     const x = columns[i % perShelf];
-    const base = i < perShelf ? 302 : 494;
-    const b = scene.add.graphics();
-    layer.add(b);
-    b.fillStyle(C.glass, 0.96).fillRoundedRect(x - 36, base - 114, 72, 114, 14);
-    b.fillStyle(0xffffff, 0.07).fillRoundedRect(x - 29, base - 106, 12, 96, 6);
-    b.fillStyle(C.glass, 0.96).fillRect(x - 13, base - 136, 26, 26);
-    b.fillStyle(CAP_HEX[bottle.color] ?? 0x999999, 1).fillRoundedRect(
-      x - 18,
-      base - 152,
-      36,
-      18,
-      4,
-    );
-    b.lineStyle(1, 0x000000, 0.45).strokeRoundedRect(x - 18, base - 152, 36, 18, 4);
-    b.fillStyle(C.paper, 1).fillRect(x - 28, base - 88, 56, 54);
-    b.lineStyle(1, 0x8a7a5a, 1).strokeRect(x - 25, base - 85, 50, 48);
-    drawSymbol(b, bottle.symbol, x, base - 61, 15, C.paperInk, C.paper);
+    const base = i < perShelf ? 304 : 498;
+    const cap = CAP_HEX[/** @type {keyof typeof CAP_HEX} */ (bottle.color)] ?? 0x999999;
+    let labelX = x;
+    let labelY = base - 61;
+    let symbolSize = 15;
+    if (withImages) {
+      const body = scene.add.image(x, base, 'pharmacy-bottle').setOrigin(0.5, 1);
+      body.setScale(130 / body.height);
+      const w = body.displayWidth;
+      const h = body.displayHeight;
+      const top = base - h;
+      const stopper = scene.add.image(x, top + h * BOTTLE_LAYOUT.neckY + 4, 'pharmacy-stopper');
+      stopper.setOrigin(0.5, 1).setScale((w * BOTTLE_LAYOUT.neckW) / stopper.width);
+      stopper.setTint(cap);
+      layer.add([body, stopper]);
+      labelX = x;
+      labelY = top + h * BOTTLE_LAYOUT.labelY;
+      symbolSize = Math.min(18, (w * BOTTLE_LAYOUT.labelW) / 3);
+      const ink = scene.add.graphics();
+      layer.add(ink);
+      drawSymbol(ink, bottle.symbol, labelX, labelY, symbolSize, C.paperInk, C.paper);
+    } else {
+      const b = scene.add.graphics();
+      layer.add(b);
+      b.fillStyle(C.glass, 1).fillRoundedRect(x - 36, base - 114, 72, 114, 14);
+      b.fillStyle(C.glass, 1).fillRect(x - 13, base - 136, 26, 26);
+      b.fillStyle(cap, 1).fillRoundedRect(x - 18, base - 152, 36, 18, 4);
+      b.lineStyle(3, C.ink, 1).strokeRoundedRect(x - 36, base - 114, 72, 114, 14);
+      b.strokeRoundedRect(x - 18, base - 152, 36, 18, 4);
+      b.fillStyle(C.paper, 1).fillRect(x - 28, base - 88, 56, 54);
+      b.lineStyle(2, C.ink, 1).strokeRect(x - 28, base - 88, 56, 54);
+      drawSymbol(b, bottle.symbol, labelX, labelY, symbolSize, C.paperInk, C.paper);
+    }
+    // Numéro du flacon sur une petite étiquette de laiton
+    const tag = scene.add.graphics();
+    tag.fillStyle(C.brass, 1).fillRect(x - 20, base + 1, 40, 16);
+    tag.lineStyle(2, C.ink, 1).strokeRect(x - 20, base + 1, 40, 16);
+    layer.add(tag);
     layer.add(
       scene.add
-        .text(x, base + 10, `N° ${bottle.index}`, {
+        .text(x, base + 9, `N° ${bottle.index}`, {
           fontFamily: FONT_DOC,
-          fontSize: '14px',
-          color: '#e8dcc0',
+          fontSize: '12px',
+          color: '#201810',
         })
         .setOrigin(0.5),
     );
   });
 
-  layer.add(
-    scene.add.text(40, 130, 'CHAMBRE 12', {
-      fontFamily: FONT_DISPLAY,
-      fontSize: '18px',
-      color: '#c9a24a',
-    }),
-  );
-  layer.add(
-    scene.add.text(
-      40,
-      160,
-      "Le patient a reçu le Sérum de l'Aube et fait une réaction. Trouvez le bon flacon et la bonne dose, sans toucher aux flacons contaminés.",
-      {
-        fontFamily: FONT_BODY,
-        fontSize: '15px',
-        color: '#e4ddcc',
-        wordWrap: { width: 190 },
-        lineSpacing: 4,
-      },
-    ),
+  captionBox(
+    scene,
+    layer,
+    24,
+    96,
+    210,
+    'Chambre 12',
+    'Le patient a reçu le Sérum de l’Aube. Trouvez le bon flacon, sans toucher aux bouchons contaminés.',
   );
   return layer;
 }
@@ -187,7 +267,7 @@ export function onResult(scene, outcome) {
     scene.tweens.add({ targets: layer, x: 8, duration: 50, yoyo: true, repeat: 3 });
   }
   if (result === 'solved') {
-    const glow = scene.add.rectangle(480, 316, 470, 412, C.jade, 0);
+    const glow = scene.add.rectangle(480, 314, 440, 420, C.jade, 0);
     layer.add(glow);
     scene.tweens.add({ targets: glow, fillAlpha: 0.22, duration: 500, yoyo: true, repeat: 2 });
   }

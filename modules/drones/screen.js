@@ -4,6 +4,7 @@
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
  * Les murs ne sont PAS dessinés : ils sont invisibles à l'écran (c'est l'énigme).
  */
+import { prepareLayer } from '../kit/assets.js';
 
 const C = Object.freeze({
   floor: 0x0b1424,
@@ -15,6 +16,12 @@ const C = Object.freeze({
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__dronesLayer';
+
+/** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
+const IMAGES = Object.freeze({
+  'neo-bg': new URL('../kit/backgrounds/neo-paris-2087.webp', import.meta.url).href,
+  'drones-drone': new URL('./assets/drone.webp', import.meta.url).href,
+});
 const MESSAGES = {
   wall: 'Mur laser !',
   drone: 'Repéré par un drone : retour au départ',
@@ -26,9 +33,7 @@ const MESSAGES = {
  * @param {any} view
  */
 export function render(scene, view) {
-  scene[LAYER]?.destroy(true);
-  const layer = scene.add.container(0, 0);
-  scene[LAYER] = layer;
+  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'neo-bg');
 
   const cell = Math.floor(330 / view.size);
   const ox = 480 - (cell * view.size) / 2;
@@ -98,7 +103,13 @@ export function render(scene, view) {
   for (const d of view.drones) {
     const p = center(d);
     g.fillStyle(C.drone, 0.18).fillCircle(p.x, p.y, cell * 0.62);
-    g.fillStyle(C.drone, 1).fillCircle(p.x, p.y, cell * 0.18);
+    if (scene.textures.exists('drones-drone')) {
+      const drone = scene.add.image(p.x, p.y, 'drones-drone');
+      drone.setScale((cell * 0.95) / drone.width);
+      layer.add(drone);
+    } else {
+      g.fillStyle(C.drone, 1).fillCircle(p.x, p.y, cell * 0.18);
+    }
   }
 
   const agent = center(view.agent);
