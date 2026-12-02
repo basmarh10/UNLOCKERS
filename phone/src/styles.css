@@ -423,6 +423,72 @@ body {
   color: var(--brass);
 }
 
+/* Coffre-fort final (modules/vault/phone.js) */
+.vault {
+  display: grid;
+  gap: 12px;
+}
+.vault-target-text {
+  font-size: 1.05rem;
+}
+.vault-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
+  align-items: center;
+  gap: 8px;
+}
+.vault-turn {
+  font-size: 1.6rem;
+}
+.vault-symbol {
+  text-align: center;
+  font-size: 3.4rem;
+  line-height: 1;
+  color: var(--paper);
+  transition: color 0.2s;
+}
+.vault-symbol.aligned {
+  color: var(--jade);
+}
+.vault-team {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+.vault-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.vault-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--jade);
+  transition: width 0.3s;
+}
+.vault-hold {
+  min-height: 84px;
+  font-size: 1.2rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.vault-hold.pressed {
+  transform: scale(0.97);
+  filter: brightness(1.2);
+}
+.vault-opened {
+  margin: 0;
+  text-align: center;
+  color: var(--jade);
+  font-family: var(--f-display);
+  font-size: 1.4rem;
+}
+
 /* Habillage du module télégramme (modules/telegram/phone.js, Basma) aux couleurs du téléphone.
    Le module n'apporte pas de CSS : la page téléphone fournit le style des classes tg-*. */
 .tg-module {

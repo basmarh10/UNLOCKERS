@@ -229,3 +229,22 @@ export default {
     return { result: ok ? 'solved' : 'error', state };
   },
 };
+
+/**
+ * Aide au debug (bac à sable phone/sandbox.html uniquement, jamais envoyé aux joueurs).
+ * @type {{ solution: (state: PharmacyState) => string, solve: (state: PharmacyState, slots: Slot[]) => [Slot, unknown][] }}
+ */
+export const debug = {
+  solution(state) {
+    const { drug, patient } = state.prescription;
+    return `Flacon ${state.solution.bottle}, ${state.solution.doses} dose(s). ${drug} = ${state.registry[drug]} ; bouchons interdits : ${state.contaminated.join(', ')} ; ${patient} prend ${state.solution.doses} dose(s).`;
+  },
+  solve(state, slots) {
+    return [
+      [
+        controllerOf(state, slots),
+        { type: 'administer', bottle: state.solution.bottle, doses: state.solution.doses },
+      ],
+    ];
+  },
+};
