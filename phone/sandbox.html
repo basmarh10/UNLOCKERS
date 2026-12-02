@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UNLOCKERS · bac à sable</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Limelight&family=IBM+Plex+Sans:wght@400;500;600&family=Special+Elite&display=swap"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/dev.css" />
+    <link rel="stylesheet" href="/src/sandbox.css" />
+    <!-- Phaser depuis un CDN : outil de dev seulement. -->
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+  </head>
+  <body>
+    <main class="sandbox">
+      <header class="sb-head">
+        <h1>Bac à sable</h1>
+        <p class="note">
+          Outil de debug d'Alan : un module, tous les joueurs sur un seul écran, sans serveur.
+          Jamais livré en ligne (il affiche les solutions).
+        </p>
+        <div id="sb-controls" class="sb-controls"></div>
+      </header>
+      <section class="sb-top">
+        <div id="stage" class="stage"></div>
+        <aside id="sb-debug" class="card sb-debug"></aside>
+      </section>
+      <section id="sb-phones" class="sb-phones"></section>
+    </main>
+    <script type="module" src="/src/sandbox.js"></script>
+  </body>
+</html>

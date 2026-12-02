@@ -41,6 +41,9 @@ const END_TEXT = {
 const app = /** @type {HTMLElement} */ (document.getElementById('app'));
 const toastEl = /** @type {HTMLElement} */ (document.getElementById('toast'));
 
+/** Conteneur DOM de chaque module, réutilisé d'un rendu à l'autre. @type {Map<string, HTMLElement>} */
+const moduleBoxes = new Map();
+
 const params = new URLSearchParams(location.search);
 const saved = loadSession();
 const urlCode = normalizeRoomCode(params.get('code') ?? '');
@@ -109,9 +112,14 @@ socket.on(EVENTS.PLAYER_VIEW, (payload) => {
     if (state.page !== 'game') {
       state.errors = 0;
       state.over = null;
+      moduleBoxes.clear(); // nouvelle partie : on repart de conteneurs vides
     }
     state.page = 'game';
   }
+  // Le serveur envoie l'état de l'équipe : il fait foi (reconnexion, autre téléphone).
+  if (typeof payload.errors === 'number') state.errors = payload.errors;
+  if (typeof payload.timeLeft === 'number') state.timeLeft = payload.timeLeft;
+  if (payload.paused === false) state.pause = null;
   render();
 });
 
@@ -325,19 +333,27 @@ function lobbyPage() {
 function gamePage() {
   const payload = state.view;
   const focused = payload?.focusedModuleId ?? null;
-  const lamps = Array.from({ length: DEFAULT_RULES.maxErrors }, (_, i) =>
+  const maxErrors = payload?.maxErrors ?? DEFAULT_RULES.maxErrors;
+  const lamps = Array.from({ length: maxErrors }, (_, i) =>
     h('i', { class: i < state.errors ? 'on' : '' }),
   );
-  const container = h('div', { class: 'module' });
+  // Un conteneur par module, gardé d'un rendu à l'autre : le module peut mettre à jour
+  // son DOM au lieu de le recréer (ex. bouton maintenu du coffre-fort).
+  const key = focused ?? '_none';
+  let container = moduleBoxes.get(key);
+  if (!container) {
+    container = h('div', { class: 'module' });
+    moduleBoxes.set(key, container);
+  }
   const renderer = focused ? PHONE_MODULES[focused] : null;
   if (renderer && payload.view) {
     renderer.render(container, payload.view, (action) =>
       socket.emit(EVENTS.MODULE_ACTION, { moduleId: focused, action }),
     );
   } else if (focused) {
-    container.append(h('pre', { class: 'raw' }, JSON.stringify(payload.view, null, 2)));
+    container.replaceChildren(h('pre', { class: 'raw' }, JSON.stringify(payload.view, null, 2)));
   } else {
-    container.append(h('p', { class: 'note' }, 'Aucun module actif.'));
+    container.replaceChildren(h('p', { class: 'note' }, 'Aucun module actif.'));
   }
 
   const modules = payload?.modules ?? [];
