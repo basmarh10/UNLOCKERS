@@ -2,8 +2,8 @@
 /**
  * Une salle = une partie en mémoire (code, statut, joueurs).
  *
- * S1 : lobby (rejoindre, places P1-P4, reconnexion par playerId, départ).
- * Les règles de partie (chrono, focus, erreurs) arrivent aux sprints suivants dans `game/`.
+ * Lobby (rejoindre, places P1-P4, reconnexion par playerId, départ), retrait d'un joueur
+ * parti pour de bon et préparation de « Rejouer ». Les règles de partie sont dans `game/`.
  */
 import { randomUUID } from 'node:crypto';
 import { ERROR_CODES, GAME_STATUS, MAX_PLAYERS, MIN_PLAYERS, SLOTS } from '@unlockers/shared';
@@ -83,7 +83,7 @@ export class Room {
 
   /**
    * Déconnexion d'un joueur. En lobby il libère sa place ; en partie il la garde
-   * (pause et redistribution : S4).
+   * (pause, puis `remove` s'il ne revient pas dans les 60 s).
    * @param {string} playerId
    * @returns {Player | undefined} le joueur concerné
    */
@@ -93,6 +93,36 @@ export class Room {
     player.connected = false;
     if (this.status === GAME_STATUS.LOBBY) this.players.delete(playerId);
     return player;
+  }
+
+  /**
+   * Retire un joueur (parti pour de bon) : sa place se libère. Une reconnexion avec son
+   * ancien `playerId` sera refusée tant que la partie est lancée.
+   * @param {string} playerId
+   * @returns {Player | undefined}
+   */
+  remove(playerId) {
+    const player = this.players.get(playerId);
+    this.players.delete(playerId);
+    return player;
+  }
+
+  /**
+   * « Rejouer » : retour au lobby avec les mêmes joueurs. Les joueurs déconnectés libèrent
+   * leur place (comme en lobby). Les places des autres ne changent pas.
+   * @returns {Player[]} joueurs retirés
+   */
+  resetForRestart() {
+    const gone = [...this.players.values()].filter((p) => !p.connected);
+    for (const player of gone) this.players.delete(player.playerId);
+    this.status = GAME_STATUS.LOBBY;
+    this.game = null;
+    return gone;
+  }
+
+  /** Nombre de joueurs connectés. */
+  get connectedCount() {
+    return [...this.players.values()].filter((p) => p.connected).length;
   }
 
   /**

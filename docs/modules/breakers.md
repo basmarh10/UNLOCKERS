@@ -1,6 +1,8 @@
 # 03 · Disjoncteurs (`breakers`)
 
-> **Statut : proposition** à valider par Alan. Responsable du code : Basma (module 3). Difficulté ★★☆.
+> **Statut : abandonné** au profit du [télégramme](telegram.md) (thème Shanghai). Gardé pour mémoire.
+>
+> Ancien statut : proposition à valider par Alan. Responsable du code : Basma (module 3). Difficulté ★★☆.
 
 ## En une phrase
 
