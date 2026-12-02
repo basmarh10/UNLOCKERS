@@ -10,6 +10,12 @@
  */
 import autopsyConfig from './autopsy/config.json' with { type: 'json' };
 import autopsyServer from './autopsy/server.js';
+import codexConfig from './codex/config.json' with { type: 'json' };
+import codexServer from './codex/server.js';
+import gearsConfig from './gears/config.json' with { type: 'json' };
+import gearsServer from './gears/server.js';
+import pigmentsConfig from './pigments/config.json' with { type: 'json' };
+import pigmentsServer from './pigments/server.js';
 import pharmacyConfig from './pharmacy/config.json' with { type: 'json' };
 import pharmacyServer from './pharmacy/server.js';
 import telegramConfig from './telegram/config.json' with { type: 'json' };
@@ -21,6 +27,9 @@ import vaultServer from './vault/server.js';
 export const modules = [
   { config: pharmacyConfig, server: pharmacyServer }, // module 2 (Alan)
   { config: autopsyConfig, server: autopsyServer }, // Shanghai, autopsie (Alan)
+  { config: codexConfig, server: codexServer }, // Florence, codex miroir (Alan)
+  { config: pigmentsConfig, server: pigmentsServer }, // Florence, pigments (Alan)
+  { config: gearsConfig, server: gearsServer }, // Florence, engrenages (Alan)
   { config: telegramConfig, server: telegramServer }, // module 3 (Basma)
   { config: vaultConfig, server: vaultServer }, // module final (les 3)
 ];
