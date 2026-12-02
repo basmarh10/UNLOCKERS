@@ -10,6 +10,12 @@ import { once, startTestServer, waitFor } from './helpers.js';
 
 const NAMES = ['Byte', 'Crochet', 'Meche', 'Vigie'];
 
+// Ce scénario joue le télégramme puis le coffre : les autres vrais modules (pharmacie…) ont
+// leurs propres tests et ne font pas partie de ce parcours.
+const SCENARIO_MODULES = realModules.filter(({ config }) =>
+  ['telegram', 'vault'].includes(config.id),
+);
+
 /**
  * Faux téléphone : garde la dernière vue reçue.
  * @param {import('socket.io-client').Socket} socket
@@ -40,7 +46,7 @@ describe('partie complète : écran + 4 téléphones, vrais modules', () => {
 
   it('lobby → télégramme → coffre-fort → victoire → Rejouer', { timeout: 15_000 }, async () => {
     server = await startTestServer({
-      modules: realModules,
+      modules: SCENARIO_MODULES,
       rules: { ...DEFAULT_RULES, reconnectGraceMs: 5_000 },
       tickMs: 40,
     });
