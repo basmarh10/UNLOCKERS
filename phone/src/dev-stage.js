@@ -8,7 +8,14 @@
  * comme le fera la vraie coquille de Sara dans screen/. À supprimer quand elle sera livrée.
  * Phaser est chargé par dev.html depuis un CDN (aucune dépendance ajoutée au projet).
  */
-import { MODULE_NAMES } from './modules.js';
+import { MODULE_EPOCHS, MODULE_NAMES } from './modules.js';
+
+/** Lieu affiché sous le titre, selon l'époque du module (config.json). */
+const PLACES = {
+  'shanghai-1941': 'Hôpital Xinhe  ·  Concession française  ·  avril 1941',
+  'florence-1503': 'Bottega di Leonardo  ·  Florence  ·  1503',
+  'neo-paris-2087': 'Laboratoire du Cartographe  ·  Néo-Paris  ·  2087',
+};
 
 /** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
 /** @type {Record<string, any>} */
@@ -107,12 +114,9 @@ class StageScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setDepth(20);
     this.lamps = this.add.graphics().setDepth(20);
-    this.add
-      .text(28, H - 26, 'Hôpital Xinhe  ·  Concession française  ·  avril 1941', {
-        fontFamily: FONT_BODY,
-        fontSize: '12px',
-        color: '#8f9c94',
-      })
+    // Lieu et date de l'époque du module en focus, sous le titre (le bas est aux modules).
+    this.place = this.add
+      .text(28, 52, '', { fontFamily: FONT_BODY, fontSize: '12px', color: '#8f9c94' })
       .setDepth(20);
     this.overlay = this.add.container(0, 0).setDepth(30);
 
@@ -176,6 +180,7 @@ function apply() {
   scene.title.setText(
     module ? (TITLES[module.id] ?? (MODULE_NAMES[module.id] ?? module.id).toUpperCase()) : '',
   );
+  scene.place.setText(module ? (PLACES[MODULE_EPOCHS[module.id]] ?? '') : '');
   const key = module ? `${module.id}:${JSON.stringify(module.view)}` : '';
   if (module && key !== drawnKey && SCREENS[module.id]) {
     drawnKey = key;
@@ -305,6 +310,7 @@ export function resetStage() {
     scene.__pharmacyLayer = null;
     scene.telegramModule = null;
     scene.title.setText('');
+    scene.place.setText('');
     scene.timer.setText('');
     scene.lamps.clear();
   }
