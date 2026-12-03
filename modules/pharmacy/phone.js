@@ -1,201 +1,373 @@
 // @ts-check
 /**
- * Énigme « La pharmacie » (rendu téléphone, Alan). Contrat : `render(container, view, send)`.
- * Les classes CSS (`doc`, `ctrl`, `chip`…) viennent de la page téléphone.
+ * Énigme « La pharmacie » (rendu téléphone, Alan).
+ * Le téléphone garde la loupe, les flacons suspects et la sélection du préparateur.
  */
 import { doc, h, mount } from '../kit/dom.js';
 
-export const SYMBOL_LABELS = Object.freeze({
-  cross: { glyph: '✚', name: 'croix' },
-  crescent: { glyph: '☾', name: 'croissant' },
-  star: { glyph: '★', name: 'étoile' },
-  circle: { glyph: '●', name: 'cercle' },
-  triangle: { glyph: '▲', name: 'triangle' },
-  diamond: { glyph: '◆', name: 'losange' },
-});
+/**
+ * @typedef {import('./server.js').CapColor} CapColor
+ * @typedef {import('./server.js').Engraving} Engraving
+ * @typedef {import('./server.js').Reading} Reading
+ * @typedef {import('./server.js').Segment} Segment
+ * @typedef {{ index: number, color: CapColor, engravings: Engraving[] }} Bottle
+ * @typedef {{ type: 'letter', segments: Segment[] }
+ * | { type: 'lexicon', entries: { zh: string, fr: string }[] }
+ * | { type: 'loupe', bottles: Bottle[] }
+ * | { type: 'dosage', entries: { drug: string, doses: number[] }[], chart: Reading[] | null }} Piece
+ * @typedef {{ canAct: boolean, controller: string, solved: boolean, pieces: Piece[] }} PhoneView
+ * @typedef {{ x: number, y: number }} Point
+ * @typedef {{ lens: { bottle: number, point: Point } | null, suspects: Set<number>, bottle: number | null, doses: number }} Notes
+ */
 
-export const CAP_LABELS = Object.freeze({
-  red: { css: '#b3362b', name: 'rouge' },
-  green: { css: '#4f8a5b', name: 'vert' },
-  blue: { css: '#3f6aa8', name: 'bleu' },
-  amber: { css: '#d08a2c', name: 'ambre' },
-  white: { css: '#e8e2d4', name: 'blanc' },
-});
+const DOSES = [1, 2, 3, 4];
+const LABELS = ['moins de 39', '39 à 39,9', '40 et plus'];
 
-/** Sélection du préparateur, remise à zéro quand les documents changent (nouvelle partie). */
-const selection = { key: '', bottle: /** @type {number | null} */ (null), doses: 1 };
+/** Les positions restent valables à un autre format d'écran grâce aux fractions. */
+/** @type {Map<string, Notes>} */
+const notebooks = new Map();
 
-const symbol = (/** @type {string} */ id) =>
-  `${SYMBOL_LABELS[id]?.glyph ?? '?'} ${SYMBOL_LABELS[id]?.name ?? id}`;
+const ENGRAVINGS = {
+  compass: 'M8 3.4a4.6 4.6 0 1 1 0 9.2a4.6 4.6 0 1 1 0-9.2 M8 1v3 M8 12v3 M1 8h3 M12 8h3',
+  needle:
+    'M8 3.4a4.6 4.6 0 1 1 0 9.2a4.6 4.6 0 1 1 0-9.2 M8 1v3 M8 12v3 M1 8h3 M12 8h3 M10 5 9 9 6 11 7 7Z',
+  cross: 'M6 2h4v4h4v4h-4v4H6v-4H2V6h4Z',
+  star: 'm8 1 2 4.5 5 .4-3.8 3.3 1.2 4.8L8 11.4 3.6 14l1.2-4.8L1 5.9l5-.4Z',
+};
 
-/** @param {any} piece */
-function renderPiece(piece) {
+/**
+ * @template {keyof SVGElementTagNameMap} T
+ * @param {T} tag
+ * @param {Record<string, string | number>} attrs
+ * @param {...SVGElement} children
+ * @returns {SVGElementTagNameMap[T]}
+ */
+function svg(tag, attrs, ...children) {
+  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
+  element.append(...children);
+  return element;
+}
+
+/** @param {Reading[]} readings */
+function chartPaper(readings) {
+  const y = (/** @type {number} */ value) => 126 - (value - 37) * 28;
+  const points = readings.map(({ temperature }, i) => ({ x: 34 + i * 48, y: y(temperature) }));
+  const text = readings
+    .map(({ hour, temperature }) => `${hour} h, ${temperature.toFixed(1).replace('.', ',')} °C`)
+    .join(' ; ');
+  const graph = svg('svg', {
+    class: 'ph-chart',
+    viewBox: '0 0 300 150',
+    role: 'img',
+    'aria-label': `Courbe de fièvre. ${text}.`,
+  });
+  for (const degree of [37, 38, 39, 40, 41]) {
+    const text = svg('text', { x: 24, y: y(degree) + 4, 'text-anchor': 'end' });
+    text.textContent = String(degree);
+    graph.append(svg('path', { class: 'ph-chart-grid', d: `M29 ${y(degree)}H285` }), text);
+  }
+  graph.append(
+    svg('path', { class: 'ph-chart-axis', d: 'M29 14V126H285' }),
+    svg('polyline', {
+      class: 'ph-chart-line',
+      points: points.map((p) => `${p.x},${p.y}`).join(' '),
+    }),
+  );
+  readings.forEach(({ hour, temperature }, i) => {
+    const point = points[i];
+    const timeLabel = svg('text', { x: point.x, y: 143, 'text-anchor': 'middle' });
+    timeLabel.textContent = `${hour} h`;
+    const valueLabel = svg('text', { x: point.x, y: point.y - 6, 'text-anchor': 'middle' });
+    valueLabel.textContent = temperature.toFixed(1).replace('.', ',');
+    graph.append(
+      svg('circle', { class: 'ph-chart-point', cx: point.x, cy: point.y, r: 3 }),
+      timeLabel,
+      valueLabel,
+    );
+  });
+  return doc('Courbe de fièvre', 'Chambre 12 · °C', graph);
+}
+
+/** @param {Bottle} bottle */
+function bottleImage({ color, engravings }) {
+  return h(
+    'div',
+    { class: 'ph-bottle-image', 'aria-hidden': 'true' },
+    h('img', {
+      src: new URL(`./assets/bottle-${color}.webp`, import.meta.url).href,
+      alt: '',
+      draggable: 'false',
+    }),
+    h(
+      'div',
+      { class: 'ph-bottle-label' },
+      engravings.map(({ type, x, y }) =>
+        svg(
+          'svg',
+          {
+            class: 'ph-engraving',
+            viewBox: '0 0 16 16',
+            style: `left:${x * 100}%;top:${y * 100}%`,
+          },
+          svg('path', { d: ENGRAVINGS[type] }),
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * @param {Bottle[]} bottles
+ * @param {Notes} notes
+ */
+function loupePaper(bottles, notes) {
+  let visibleLens = /** @type {HTMLElement | null} */ (null);
+  const cards = bottles.map((bottle) => {
+    const { index } = bottle;
+    const lens = h(
+      'div',
+      { class: 'ph-lens', hidden: true, 'aria-hidden': 'true' },
+      h('div', { class: 'ph-lens-view' }, bottleImage(bottle)),
+      h('span', { class: 'ph-lens-rim' }),
+    );
+
+    /** @param {Point} point */
+    function showLens({ x, y }) {
+      if (visibleLens && visibleLens !== lens) visibleLens.hidden = true;
+      visibleLens = lens;
+      lens.style.setProperty('--ph-lens-x', `${x * 100}%`);
+      lens.style.setProperty('--ph-lens-y', `${y * 100}%`);
+      lens.hidden = false;
+    }
+
+    if (notes.lens?.bottle === index) showLens(notes.lens.point);
+
+    /** @param {PointerEvent} event */
+    function moveLens(event) {
+      const { left, top, width, height } = face.getBoundingClientRect();
+      const x = Math.max(0, Math.min(1, (event.clientX - left) / width));
+      const y = Math.max(0, Math.min(1, (event.clientY - top) / height));
+      notes.lens = { bottle: index, point: { x, y } };
+      showLens(notes.lens.point);
+    }
+
+    const face = h(
+      'div',
+      {
+        class: 'ph-bottle-face',
+        onpointerdown: (/** @type {PointerEvent} */ event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          face.setPointerCapture(event.pointerId);
+          moveLens(event);
+        },
+        onpointermove: (/** @type {PointerEvent} */ event) => {
+          if (face.hasPointerCapture(event.pointerId)) moveLens(event);
+        },
+      },
+      bottleImage(bottle),
+      lens,
+    );
+    const suspect = h(
+      'button',
+      {
+        type: 'button',
+        class: 'ph-suspect chip',
+        'aria-label': `Flacon ${index} suspect`,
+        'aria-pressed': String(notes.suspects.has(index)),
+        onclick: () => {
+          if (notes.suspects.has(index)) notes.suspects.delete(index);
+          else notes.suspects.add(index);
+          suspect.setAttribute('aria-pressed', String(notes.suspects.has(index)));
+        },
+      },
+      'Suspect',
+    );
+    return h('div', { class: 'ph-card' }, h('p', {}, `Flacon ${index}`), face, suspect);
+  });
+
+  return doc(
+    'Inspection des flacons',
+    'Loupe ×3',
+    h(
+      'p',
+      { class: 'note-doc' },
+      'Touchez un flacon et faites glisser la loupe sur son étiquette.',
+    ),
+    h('div', { class: 'ph-bottles' }, cards),
+  );
+}
+
+/** @param {Piece} piece */
+function renderPaper(piece) {
   switch (piece.type) {
-    case 'prescription':
+    case 'letter':
       return doc(
-        'Ordonnance · Hôpital Xinhe',
-        'en français',
-        h('p', {}, `Patient : ${piece.patient}`),
-        h('p', {}, `Médicament : ${piece.drug}`),
-      );
-    case 'registry':
-      return doc(
-        '药房登记簿 · Registre',
-        'en chinois',
-        h('p', { class: 'note-doc' }, 'Médicament → symbole sur l’étiquette'),
+        'Lettre de Sœur Marie-Clémence',
+        'Hôpital de la Concession',
         h(
-          'table',
-          {},
-          piece.entries.map((/** @type {any} */ e) =>
-            h('tr', {}, h('td', { class: 'han big' }, e.zh), h('td', {}, symbol(e.symbol))),
+          'p',
+          { class: 'ph-letter' },
+          piece.segments.map(({ text, mark }) =>
+            mark ? h('span', { class: 'ph-ink' }, text) : text,
           ),
         ),
       );
     case 'lexicon':
       return doc(
-        'Lexique de l’interne',
+        'Pharmacopée',
         'chinois → français',
         h(
           'table',
           {},
-          piece.entries.map((/** @type {any} */ e) =>
-            h('tr', {}, h('td', { class: 'han big' }, e.zh), h('td', {}, e.fr)),
-          ),
-        ),
-      );
-    case 'safety':
-      return doc(
-        'Fiche de sécurité',
-        'en français',
-        h(
-          'p',
-          {},
-          piece.contaminated.length > 1 ? 'Bouchons ' : 'Bouchon ',
-          piece.contaminated.map((/** @type {string} */ c, /** @type {number} */ i) => [
-            i > 0 ? ' et ' : '',
-            h('span', { class: 'dot', style: `background:${CAP_LABELS[c]?.css ?? '#999'}` }),
-            CAP_LABELS[c]?.name ?? c,
-          ]),
-          ' : contaminé, NE PAS UTILISER',
-        ),
-      );
-    case 'dosage':
-      return doc(
-        'Cahier de garde',
-        null,
-        h(
-          'table',
-          {},
-          piece.entries.map((/** @type {any} */ e) =>
-            h(
-              'tr',
-              {},
-              h('td', {}, e.patient),
-              h('td', {}, `${e.doses} dose${e.doses > 1 ? 's' : ''}`),
+          h(
+            'tbody',
+            {},
+            piece.entries.map(({ zh, fr }) =>
+              h('tr', {}, h('td', { class: 'han big', lang: 'zh' }, zh), h('td', {}, fr)),
             ),
           ),
         ),
       );
-    default:
-      return null;
+    case 'dosage':
+      return [
+        doc(
+          'Posologie',
+          'Fièvre maximale · °C',
+          h(
+            'table',
+            { class: 'ph-dosage' },
+            h(
+              'thead',
+              {},
+              h(
+                'tr',
+                {},
+                h('th', { scope: 'col' }, 'Médicament'),
+                LABELS.map((label) => h('th', { scope: 'col' }, label)),
+              ),
+            ),
+            h(
+              'tbody',
+              {},
+              piece.entries.map(({ drug, doses }) =>
+                h(
+                  'tr',
+                  {},
+                  h('th', { scope: 'row' }, drug),
+                  doses.map((dose) => h('td', {}, dose)),
+                ),
+              ),
+            ),
+          ),
+        ),
+        piece.chart && chartPaper(piece.chart),
+      ];
   }
 }
 
 /**
+ * @param {string} label
+ * @param {number[]} values
+ * @param {(n: number) => string} text
+ * @param {number | null} selected
+ * @param {(n: number) => void} select
+ */
+function choices(label, values, text, selected, select) {
+  const buttons = values.map((value) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'chip',
+        'aria-pressed': String(value === selected),
+        onclick: () => {
+          select(value);
+          buttons.forEach((button, i) =>
+            button.setAttribute('aria-pressed', String(values[i] === value)),
+          );
+        },
+      },
+      text(value),
+    ),
+  );
+  return h('div', { class: 'grid4', role: 'group', 'aria-label': label }, buttons);
+}
+
+/**
+ * @param {Bottle[]} bottles
+ * @param {Notes} notes
+ * @param {(action: unknown) => void} send
+ */
+function controls(bottles, notes, send) {
+  const administer = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn danger',
+      disabled: notes.bottle === null,
+      onclick: () => send({ type: 'administer', bottle: notes.bottle, doses: notes.doses }),
+    },
+    'Administrer',
+  );
+  return h(
+    'section',
+    { class: 'ctrl', 'aria-label': 'Contrôles du préparateur' },
+    h('p', { class: 'who' }, 'Vous êtes le préparateur'),
+    choices(
+      'Flacon',
+      bottles.map(({ index }) => index),
+      (n) => `Flacon ${n}`,
+      notes.bottle,
+      (n) => {
+        notes.bottle = n;
+        administer.removeAttribute('disabled');
+      },
+    ),
+    choices(
+      'Dose',
+      DOSES,
+      (n) => `${n} dose${n === 1 ? '' : 's'}`,
+      notes.doses,
+      (n) => {
+        notes.doses = n;
+      },
+    ),
+    administer,
+  );
+}
+
+/**
  * @param {HTMLElement} container
- * @param {{ canAct: boolean, controller: string, bottleCount: number, useDosage: boolean, pieces: any[] }} view
+ * @param {PhoneView} view
  * @param {(action: unknown) => void} send
  */
 export function render(container, view, send) {
-  const key = JSON.stringify(view.pieces);
-  if (selection.key !== key) Object.assign(selection, { key, bottle: null, doses: 1 });
-  const again = () => render(container, view, send);
-
-  const pieces = view.pieces.map(renderPiece);
-  const empty =
-    view.pieces.length === 0 &&
-    h('p', { class: 'note' }, 'Vous n’avez aucun document : écoutez les autres.');
-
-  if (!view.canAct) {
+  const papers = view.pieces.map(renderPaper);
+  const inspection = view.pieces.find((piece) => piece.type === 'loupe');
+  if (!view.canAct || !inspection) {
     mount(
       container,
-      pieces,
-      empty,
-      h('p', { class: 'note' }, `Le préparateur est ${view.controller}. Lisez-lui vos documents.`),
+      papers,
+      h('p', { class: 'note' }, `C’est ${view.controller} qui prépare le remède.`),
     );
     return;
   }
 
-  const bottles = Array.from({ length: view.bottleCount }, (_, i) => i + 1);
-  const doseLabel = view.useDosage
-    ? `, ${selection.doses} dose${selection.doses > 1 ? 's' : ''}`
-    : '';
+  const { bottles } = inspection;
+  const key = JSON.stringify(bottles);
+  let notes = notebooks.get(key);
+  if (!notes) {
+    notes = { lens: null, suspects: new Set(), bottle: null, doses: 1 };
+    notebooks.set(key, notes);
+  }
   mount(
     container,
-    pieces,
-    empty,
-    h(
-      'section',
-      { class: 'ctrl', 'aria-label': 'Contrôles du préparateur' },
-      h('p', { class: 'who' }, 'Vous êtes le préparateur'),
-      h(
-        'p',
-        { class: 'note' },
-        'Regardez l’armoire sur l’écran commun : les autres ont les informations.',
-      ),
-      h(
-        'div',
-        { class: view.bottleCount === 4 ? 'grid4' : 'grid3' },
-        bottles.map((n) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'chip',
-              'aria-pressed': String(selection.bottle === n),
-              onclick: () => {
-                selection.bottle = n;
-                again();
-              },
-            },
-            `Flacon ${n}`,
-          ),
-        ),
-      ),
-      view.useDosage &&
-        h(
-          'div',
-          { class: 'grid4' },
-          [1, 2, 3, 4].map((n) =>
-            h(
-              'button',
-              {
-                type: 'button',
-                class: 'chip',
-                'aria-pressed': String(selection.doses === n),
-                onclick: () => {
-                  selection.doses = n;
-                  again();
-                },
-              },
-              `${n} dose${n > 1 ? 's' : ''}`,
-            ),
-          ),
-        ),
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'btn danger',
-          disabled: selection.bottle === null,
-          onclick: () =>
-            send({ type: 'administer', bottle: selection.bottle, doses: selection.doses }),
-        },
-        selection.bottle === null
-          ? 'Choisissez un flacon'
-          : `Administrer : flacon ${selection.bottle}${doseLabel}`,
-      ),
-    ),
+    papers,
+    loupePaper(bottles, notes),
+    view.solved
+      ? h('p', { class: 'success' }, 'Le patient de la chambre 12 respire mieux.')
+      : controls(bottles, notes, send),
   );
 }
 
