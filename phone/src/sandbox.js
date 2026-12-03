@@ -129,7 +129,15 @@ function solve() {
 /** Conteneur DOM de chaque téléphone, gardé d'un rendu à l'autre. @type {Map<string, HTMLElement>} */
 const phoneBoxes = new Map();
 
+/** Barre du haut déjà construite pour ce module et ce nombre de joueurs. */
+let controlsKey = '';
+
 function renderControls() {
+  // Ne pas la reconstruire à chaque rendu (le chrono rend chaque seconde) : sinon la liste
+  // déroulante se referme sous le clic.
+  const key = `${sb.moduleId}|${sb.players}`;
+  if (key === controlsKey && document.getElementById('sb-controls')?.childElementCount) return;
+  controlsKey = key;
   const select = /** @type {HTMLSelectElement} */ (
     h(
       'select',
