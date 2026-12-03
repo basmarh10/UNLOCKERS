@@ -11,7 +11,7 @@ const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__hologramsLayer';
 /** Pied des hologrammes : sur l'estrade du décor. */
-const BASE_Y = 395;
+const BASE_Y = 420;
 
 /** Décor : la galerie des fondateurs, une rotonde sous coupole de verre avec une estrade. */
 const IMAGES = Object.freeze({
@@ -103,7 +103,7 @@ export function render(scene, view) {
     scene.add
       .text(
         480,
-        522,
+        156,
         view.solved
           ? 'Le Cartographe est démasqué : c’est le fondateur de l’Agence.'
           : 'Croisez vos souvenirs : un seul fondateur correspond à tous.',

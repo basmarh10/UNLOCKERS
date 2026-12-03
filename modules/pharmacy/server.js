@@ -1,50 +1,37 @@
 // @ts-check
 /**
- * Énigme « La pharmacie » (Shanghai 1941, Alan), version 2. Fiche : docs/enigmes-epoques.md.
- *
- * L'écran montre l'armoire (couleur de bouchon + symbole de chaque flacon). Le registre
- * médicament → symbole est écrit EN CHINOIS seulement ; son lexique chinois → français est
- * sur un autre téléphone. L'ordonnance donne le médicament en français. Un préparateur
- * choisit le flacon (et la dose à partir de 3 joueurs).
- *
- * Difficulté selon le nombre de joueurs au lancement :
- * - 2 : 4 flacons, 1 couleur interdite, dose fixe (1) ;
- * - 3 et 4 : 6 flacons, 2 couleurs interdites, cahier des doses.
- *
- * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
+ * Énigme « La pharmacie » (Shanghai 1941, Alan), version 3.
+ * Fiche : docs/modules/pharmacie.md. L'état et le debug restent sur le serveur.
  */
 import { controllerAt, distribute } from '../kit/pieces.js';
-import { pick, shuffle } from '../kit/rng.js';
+import { pick, randInt, shuffle } from '../kit/rng.js';
 
 /**
  * @typedef {import('@unlockers/shared/types.js').Slot} Slot
- * @typedef {'red' | 'green' | 'blue' | 'amber' | 'white'} CapColor
- * @typedef {'cross' | 'crescent' | 'star' | 'circle' | 'triangle' | 'diamond'} SymbolId
- * @typedef {'registry' | 'lexicon' | 'prescription' | 'safety' | 'dosage'} PieceType
+ * @typedef {keyof typeof DRUGS_ZH} Drug
+ * @typedef {(typeof CAP_COLORS)[number]} CapColor
+ * @typedef {(typeof DECOYS)[number] | 'compass'} EngravingType
+ * @typedef {{ type: EngravingType, x: number, y: number }} Engraving
+ * @typedef {{ drug: Drug, color: CapColor, engravings: Engraving[] }} Bottle
+ * @typedef {{ text: string, mark: boolean }} Segment
+ * @typedef {{ hour: number, temperature: number }} Reading
+ * @typedef {[number, number, number]} DoseRow
  */
 
 /**
  * @typedef {object} PharmacyState
- * @property {Record<string, SymbolId>} registry  médicament (français) → symbole
- * @property {{ patient: string, drug: string }} prescription
- * @property {CapColor[]} contaminated
- * @property {{ color: CapColor, symbol: SymbolId }[]} bottles  dans l'ordre 1 à n
- * @property {boolean} useDosage  cahier des doses actif (3 joueurs et plus)
- * @property {Record<string, number>} dosage  patient → doses (vide si useDosage = false)
- * @property {number} controllerIndex  index du préparateur dans la liste des places
- * @property {Slot} controller  préparateur au lancement
+ * @property {Drug} drug
+ * @property {Segment[]} letter
+ * @property {Drug[]} lexicon
+ * @property {Bottle[]} bottles
+ * @property {Reading[]} chart
+ * @property {boolean} chartOnPhone
+ * @property {Record<Drug, DoseRow>} dosage
+ * @property {Slot} controller
  * @property {{ bottle: number, doses: number }} solution
+ * @property {number | null} administered  flacon administré après réussite
  */
 
-export const DRUGS = /** @type {const} */ ([
-  'Quinine',
-  'Iode',
-  'Morphine',
-  'Camphre',
-  'Digitaline',
-  'Sulfamide',
-]);
-/** Nom chinois de chaque médicament. */
 export const DRUGS_ZH = Object.freeze({
   Quinine: '奎宁',
   Iode: '碘',
@@ -52,79 +39,134 @@ export const DRUGS_ZH = Object.freeze({
   Camphre: '樟脑',
   Digitaline: '洋地黄',
   Sulfamide: '磺胺',
+  Aspirine: '阿司匹林',
+  Codéine: '可待因',
+  Atropine: '阿托品',
 });
-export const SYMBOLS = /** @type {const} */ ([
-  'cross',
-  'crescent',
-  'star',
-  'circle',
-  'triangle',
-  'diamond',
-]);
-export const CAP_COLORS = /** @type {const} */ (['red', 'green', 'blue', 'amber', 'white']);
-export const PATIENTS = /** @type {const} */ ([
-  'M. Lin',
-  'Mme Zhao',
-  'M. Wu',
-  'Mme Chen',
-  'M. Huang',
-  'Mme Xu',
-  'M. Zhou',
-  'Mme Sun',
+
+const DRUGS = /** @type {Drug[]} */ (Object.keys(DRUGS_ZH));
+const CAP_COLORS = /** @type {const} */ (['red', 'green', 'blue', 'amber', 'white']);
+const PIECES = /** @type {const} */ (['letter', 'lexicon', 'loupe', 'dosage']);
+const DECOYS = /** @type {const} */ (['cross', 'needle', 'star']);
+const HOURS = [20, 22, 0, 2, 4, 6];
+const FEVER_BANDS = /** @type {const} */ ([
+  [375, 389],
+  [390, 399],
+  [400, 408],
 ]);
 
+const WARNING = 'Les flacons empoisonnés portent une boussole sans aiguille, gravée minuscule.';
+const LETTERS = [
+  `Quand la nuit est tombée sur la Concession, le malade de la chambre 12 brûlait encore de fièvre. J’ai entendu des pas dans le couloir et vu le Cartographe refermer l’armoire. ${WARNING} Relisez-moi de près, ma plume a bavé. Ils montent me chercher, veillez sur lui jusqu’à l’aube.`,
+  `À qui trouvera ce billet, la fièvre du malade de la chambre 12 n’a fait que monter. Il y a peu, le Cartographe rôdait près de l’armoire. ${WARNING} Approchez cette lettre de la lampe, quelques caractères ont bu trop d’encre. Je vous confie mon patient avant qu’ils ne m’emmènent.`,
+  `Les quais sont silencieux et la chambre 12 ne dort pas, tant la fièvre tourmente le malade. J’ai surpris le Cartographe près des étagères en revenant de la ronde. ${WARNING} Ma plume a laissé des traces plus appuyées, prenez le temps de relire ce billet. On me réclame à la grille et je crains de ne pouvoir revenir.`,
+];
+
+// Réserve de mots pour terminer une lettre quand le nom ne tient pas dans le modèle choisi.
+const SUPPLIES = [
+  'des couvertures',
+  'une fiole',
+  'une écharpe',
+  'un plumier',
+  'des mouchoirs',
+  'le registre',
+  'quelques linges',
+  'un savon',
+  'des draps',
+];
+
+/** @param {string} text */
+const unaccented = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+
 /**
- * Ordre de distribution : la pièce `i` va à `slots[i % n]`. Le registre (chinois) et son
- * lexique sont toujours sur deux téléphones différents (index 0 et 1).
- * @param {PharmacyState} state
- * @returns {PieceType[]}
+ * Marque les lettres une à une, à leur première occurrence après la précédente.
+ * @param {string} text
+ * @param {string} name  nom en majuscules sans accent
+ * @returns {{ segments: Segment[], matched: number }}
  */
-export function piecesOf(state) {
-  /** @type {PieceType[]} */
-  const pieces = ['registry', 'lexicon', 'prescription', 'safety'];
-  if (state.useDosage) pieces.push('dosage');
-  return pieces;
+function markLetter(text, name) {
+  const segments = [];
+  let matched = 0;
+  for (const char of text) {
+    const mark = unaccented(char) === name[matched];
+    const previous = segments.at(-1);
+    if (!mark && previous && !previous.mark) previous.text += char;
+    else segments.push({ text: char, mark });
+    if (mark) matched += 1;
+  }
+  return { segments, matched };
 }
 
 /**
- * Préparateur parmi les places présentes : celui du lancement s'il est encore là,
- * sinon la place qui occupe le même rang (redistribution).
- * @param {PharmacyState} state
- * @param {readonly Slot[]} slots
- * @returns {Slot}
+ * @param {() => number} rng
+ * @param {Drug} drug
  */
-export function controllerOf(state, slots) {
-  return slots.includes(state.controller)
-    ? state.controller
-    : /** @type {Slot} */ (controllerAt(slots, state.controllerIndex));
+function makeLetter(rng, drug) {
+  const text = pick(rng, LETTERS);
+  const name = unaccented(drug);
+  const { segments, matched } = markLetter(text, name);
+  if (matched === name.length) return segments;
+
+  const supplies = [...name.slice(matched)].map((char) =>
+    pick(
+      rng,
+      SUPPLIES.filter((supply) => unaccented(supply).includes(char)),
+    ),
+  );
+  return markLetter(`${text}\nP.-S. Le veilleur vous remettra ${supplies.join(', ')}.`, name)
+    .segments;
 }
 
 /**
+ * Sépare les deux gravures pour qu'elles restent distinctes sous la loupe.
+ * @param {() => number} rng
+ * @param {Drug} drug
+ * @param {boolean} contaminated
+ * @returns {Bottle}
+ */
+function makeBottle(rng, drug, contaminated) {
+  const decoys = shuffle(rng, DECOYS);
+  /** @type {EngravingType[]} */
+  const types = [contaminated ? 'compass' : decoys[0]];
+  if (rng() < 0.5) types.push(decoys[1]);
+  const engravings = shuffle(rng, types).map((type, i) => ({
+    type,
+    x: types.length === 1 ? 0.14 + rng() * 0.72 : 0.14 + i * 0.45 + rng() * 0.27,
+    y: 0.17 + rng() * 0.66,
+  }));
+  return { drug, color: pick(rng, CAP_COLORS), engravings };
+}
+
+/** @param {number} peak */
+const doseBand = (peak) => (peak < 39 ? 0 : peak < 40 ? 1 : 2);
+
+/** @param {readonly Slot[]} slots */
+const controllerOf = (slots) => controllerAt(slots, PIECES.indexOf('loupe'));
+
+/**
  * @param {PharmacyState} state
- * @param {PieceType} type
+ * @param {(typeof PIECES)[number]} type
  */
 function pieceContent(state, type) {
   switch (type) {
-    case 'registry':
-      return {
-        lang: 'zh',
-        entries: DRUGS.map((drug) => ({ zh: DRUGS_ZH[drug], symbol: state.registry[drug] })),
-      };
+    case 'letter':
+      return { type, segments: state.letter };
     case 'lexicon':
+      return { type, entries: state.lexicon.map((drug) => ({ zh: DRUGS_ZH[drug], fr: drug })) };
+    case 'loupe':
       return {
-        lang: 'zh',
-        entries: [...DRUGS]
-          .sort((a, b) => DRUGS_ZH[a].localeCompare(DRUGS_ZH[b]))
-          .map((drug) => ({ zh: DRUGS_ZH[drug], fr: drug })),
+        type,
+        bottles: state.bottles.map(({ color, engravings }, i) => ({
+          index: i + 1,
+          color,
+          engravings,
+        })),
       };
-    case 'prescription':
-      return { lang: 'fr', patient: state.prescription.patient, drug: state.prescription.drug };
-    case 'safety':
-      return { lang: 'fr', contaminated: [...state.contaminated] };
     case 'dosage':
       return {
-        lang: null,
-        entries: Object.entries(state.dosage).map(([patient, doses]) => ({ patient, doses })),
+        type,
+        entries: DRUGS.map((drug) => ({ drug, doses: state.dosage[drug] })),
+        chart: state.chartOnPhone ? state.chart : null,
       };
   }
 }
@@ -132,118 +174,107 @@ function pieceContent(state, type) {
 /** @type {import('@unlockers/shared/types.js').ModuleDefinition<PharmacyState>} */
 export default {
   setup({ slots, rng }) {
-    const n = slots.length;
-    const bottleCount = n <= 2 ? 4 : 6;
-    const useDosage = n >= 3;
-
-    const symbols = shuffle(rng, SYMBOLS);
-    /** @type {Record<string, SymbolId>} */
-    const registry = {};
-    DRUGS.forEach((drug, i) => {
-      registry[drug] = symbols[i];
-    });
     const drug = pick(rng, DRUGS);
-    const patients = shuffle(rng, PATIENTS).slice(0, 4);
-    const patient = patients[0];
-    const contaminated = shuffle(rng, CAP_COLORS).slice(0, n <= 2 ? 1 : 2);
-    const healthy = CAP_COLORS.filter((c) => !contaminated.includes(c));
-
-    // Exactement 2 flacons portent le symbole prescrit : le bon (couleur saine) et le leurre
-    // (couleur contaminée). Les autres ont des symboles tous différents.
-    const target = registry[drug];
     const others = shuffle(
       rng,
-      SYMBOLS.filter((s) => s !== target),
-    ).slice(0, bottleCount - 2);
-    const positions = shuffle(
-      rng,
-      Array.from({ length: bottleCount }, (_, i) => i),
+      DRUGS.filter((other) => other !== drug),
+    ).slice(0, 6);
+    // On garde aussi des flacons sains parmi les autres médicaments pour que le lexique compte.
+    const contaminatedOthers = randInt(rng, 1, 3);
+    const bottles = shuffle(rng, [
+      makeBottle(rng, drug, false),
+      makeBottle(rng, drug, true),
+      ...others.map((other, i) => makeBottle(rng, other, i < contaminatedOthers)),
+    ]);
+    const bottle =
+      bottles.findIndex((b) => b.drug === drug && !b.engravings.some((e) => e.type === 'compass')) +
+      1;
+
+    // Tirer d'abord la tranche du pic pour que les trois colonnes servent régulièrement.
+    const [min, max] = pick(rng, FEVER_BANDS);
+    const peak = randInt(rng, min, max);
+    const peakIndex = randInt(rng, 0, HOURS.length - 1);
+    const chart = HOURS.map((hour, i) => ({
+      hour,
+      temperature: (i === peakIndex ? peak : randInt(rng, 375, peak)) / 10,
+    }));
+    const dosage = /** @type {Record<Drug, DoseRow>} */ (
+      Object.fromEntries(DRUGS.map((name) => [name, shuffle(rng, [1, 2, 3, 4]).slice(0, 3)]))
     );
-    /** @type {{ color: CapColor, symbol: SymbolId }[]} */
-    const bottles = new Array(bottleCount);
-    bottles[positions[0]] = { color: pick(rng, healthy), symbol: target };
-    bottles[positions[1]] = { color: pick(rng, contaminated), symbol: target };
-    positions.slice(2).forEach((p, i) => {
-      bottles[p] = { color: pick(rng, CAP_COLORS), symbol: others[i] };
-    });
 
-    /** @type {Record<string, number>} */
-    const dosage = {};
-    if (useDosage)
-      for (const name of shuffle(rng, patients)) dosage[name] = 1 + Math.floor(rng() * 4);
-
-    const controllerIndex = n - 1; // le préparateur n'a ni le registre ni le lexique
     return {
-      registry,
-      prescription: { patient, drug },
-      contaminated,
+      drug,
+      letter: makeLetter(rng, drug),
+      lexicon: shuffle(rng, DRUGS),
       bottles,
-      useDosage,
+      chart,
+      chartOnPhone: slots.length >= 4,
       dosage,
-      controllerIndex,
-      controller: /** @type {Slot} */ (controllerAt(slots, controllerIndex)),
-      solution: { bottle: positions[0] + 1, doses: useDosage ? dosage[patient] : 1 },
+      controller: controllerOf(slots),
+      solution: { bottle, doses: dosage[drug][doseBand(peak / 10)] },
+      administered: null,
     };
   },
 
   viewFor(state, slot, slots) {
-    const controller = controllerOf(state, slots);
-    const mine = distribute(piecesOf(state), slots)[slot] ?? [];
+    const mine = distribute(PIECES, slots)[slot] ?? [];
     return {
-      canAct: slot === controller,
-      controller,
-      bottleCount: state.bottles.length,
-      useDosage: state.useDosage,
-      pieces: mine.map((type) => ({ type, ...pieceContent(state, type) })),
+      canAct: mine.includes('loupe'),
+      controller: controllerOf(slots),
+      solved: state.administered !== null,
+      pieces: mine.map((type) => pieceContent(state, type)),
     };
   },
 
   screenView(state) {
     return {
-      bottles: state.bottles.map((b, i) => ({ index: i + 1, color: b.color, symbol: b.symbol })),
+      bottles: state.bottles.map(({ drug, color }, i) => ({
+        index: i + 1,
+        color,
+        zh: DRUGS_ZH[drug],
+      })),
+      chart: state.chartOnPhone ? null : state.chart,
+      administered: state.administered,
     };
   },
 
-  /**
-   * `{ type: 'administer', bottle, doses? }`, envoyée par le préparateur. Une action mal
-   * formée ou d'une autre place lève une exception (refus sans erreur comptée).
-   * @param {PharmacyState} state
-   * @param {Slot} slot
-   * @param {unknown} action
-   * @param {Slot[]} [slots]
-   */
   handleAction(state, slot, action, slots) {
-    const controller = slots ? controllerOf(state, slots) : state.controller;
+    const controller = slots ? controllerOf(slots) : state.controller;
     if (slot !== controller) throw new Error('Seul le préparateur peut administrer');
     const a = /** @type {{ type?: unknown, bottle?: unknown, doses?: unknown }} */ (action ?? {});
     if (a.type !== 'administer') throw new Error('Action inconnue');
-    const bottle = Number(a.bottle);
-    if (!Number.isInteger(bottle) || bottle < 1 || bottle > state.bottles.length) {
+    const { bottle, doses } = a;
+    if (typeof bottle !== 'number' || !Number.isInteger(bottle) || bottle < 1 || bottle > 8) {
       throw new Error('Flacon invalide');
     }
-    const doses = state.useDosage ? Number(a.doses) : 1;
-    if (!Number.isInteger(doses) || doses < 1 || doses > 4) throw new Error('Doses invalides');
-    const ok = bottle === state.solution.bottle && doses === state.solution.doses;
-    return { result: ok ? 'solved' : 'error', state };
+    if (typeof doses !== 'number' || !Number.isInteger(doses) || doses < 1 || doses > 4) {
+      throw new Error('Doses invalides');
+    }
+    if (bottle !== state.solution.bottle || doses !== state.solution.doses) {
+      return { result: 'error', state };
+    }
+    return { result: 'solved', state: { ...state, administered: bottle } };
   },
 };
 
 /**
- * Aide au debug (bac à sable phone/sandbox.html uniquement, jamais envoyé aux joueurs).
- * @type {{ solution: (state: PharmacyState) => string, solve: (state: PharmacyState, slots: Slot[]) => [Slot, unknown][] }}
+ * Aide au debug (bac à sable uniquement).
+ * @type {{ solution: (state: PharmacyState, slots: Slot[]) => string, solve: (state: PharmacyState, slots: Slot[]) => [Slot, unknown][] }}
  */
 export const debug = {
   solution(state) {
-    const { drug, patient } = state.prescription;
-    const dose = state.useDosage ? `, ${state.solution.doses} dose(s) (${patient})` : '';
-    return `Flacon ${state.solution.bottle}${dose}. ${drug} = ${DRUGS_ZH[drug]} = ${state.registry[drug]} ; bouchons interdits : ${state.contaminated.join(', ')}.`;
+    const { drug } = state;
+    const { bottle, doses } = state.solution;
+    const decoy =
+      state.bottles.findIndex(
+        (b) => b.drug === drug && b.engravings.some((e) => e.type === 'compass'),
+      ) + 1;
+    const peak = Math.max(...state.chart.map((reading) => reading.temperature))
+      .toFixed(1)
+      .replace('.', ',');
+    return `Médicament : ${unaccented(drug)} (${DRUGS_ZH[drug]}) · flacon sain n°${bottle} (le n°${decoy} porte la boussole) · fièvre max ${peak} → ${doses} dose${doses > 1 ? 's' : ''}`;
   },
   solve(state, slots) {
-    return [
-      [
-        controllerOf(state, slots),
-        { type: 'administer', bottle: state.solution.bottle, doses: state.solution.doses },
-      ],
-    ];
+    return [[controllerOf(slots), { type: 'administer', ...state.solution }]];
   },
 };

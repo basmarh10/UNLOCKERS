@@ -1,141 +1,42 @@
-# Module 1 : La pharmacie
+# La pharmacie, version 3
 
-> Responsable : Alan · Sprint S2 · **Module modèle** (le premier codé, il sert d'exemple pour les autres)
-> Identifiant : `pharmacy`
+Le module `pharmacy` accueille 3 à 4 joueurs au lancement. Il se déroule à Shanghai en 1941, dans l’acte I.
 
-## Résumé
+## Chambre 12
 
-Un patient doit recevoir le bon médicament, à la bonne dose. L'armoire est visible par tous sur l'écran commun, mais chaque téléphone ne détient qu'**un morceau** de l'information : l'ordonnance, le registre de la pharmacie, la fiche de sécurité ou le cahier de garde. Un seul joueur a les contrôles et doit être guidé par les autres.
+Un patient brûle de fièvre à l’hôpital de la Concession. Avant d’être emmenée, Sœur Marie-Clémence a laissé une lettre. Le Cartographe a contaminé des flacons et a gravé sa marque sur leurs étiquettes. L’équipe doit identifier le médicament prescrit, écarter le flacon contaminé et déterminer la dose.
 
-Mécanique volontairement simple : c'est le module modèle, il doit valider le moteur (setup, viewFor, handleAction, redistribution) plus que la difficulté.
+## Les quatre pièces
 
-## Habillage (provisoire, à valider en atelier)
+1. **Lettre (`letter`).** L’encre est un peu plus sombre et plus épaisse sur certaines lettres. Lues dans l’ordre, elles forment le nom français du médicament, accents et casse ignorés. Sœur Marie-Clémence signale aussi la gravure minuscule d’une boussole sans aiguille.
+2. **Pharmacopée (`lexicon`).** Le lexique associe les neuf étiquettes chinoises à leur nom français. Sur l’écran commun, deux des huit flacons portent l’étiquette du médicament prescrit. Les six autres portent des étiquettes différentes de celle recherchée.
+3. **Loupe (`loupe`).** Le préparateur touche un flacon et fait glisser la loupe pour grossir trois fois ses gravures. La boussole sans aiguille est un cercle avec quatre traits cardinaux. Une croix, une boussole avec aiguille et une étoile servent de leurres. Un seul des deux flacons recherchés porte la marque du Cartographe. Au moins un flacon d’un autre médicament la porte aussi. Le préparateur peut marquer chaque flacon comme suspect. La position de la loupe et les annotations sont conservées sur son téléphone au fil des mises à jour.
+4. **Posologie (`dosage`).** La feuille de température présente six relevés de 20 h à 6 h. Le joueur qui détient la table de posologie cherche le médicament prescrit, puis lit la dose de la colonne correspondant à la température maximale. Les trois tranches sont « moins de 39 », « 39 à 39,9 » et « 40 et plus ». Les doses de jeu vont de 1 à 4.
 
-Shanghai, 1941. Hôpital fictif de la Concession. Un médicament a été contaminé : il faut soigner un patient avant la perquisition, sans toucher aux flacons suspects. Les noms de médicaments sont d'époque pour l'ambiance.
+## Répartition et courbe de fièvre
 
-## Ce que voit l'écran commun
+Les pièces `letter`, `lexicon`, `loupe` et `dosage` sont distribuées dans cet ordre aux places présentes. Les contrôles suivent la loupe.
 
-Une armoire de **6 flacons**, numérotés de 1 à 6. Chaque flacon a :
-- une **couleur de bouchon** parmi : rouge, vert, bleu, ambre, blanc ;
-- un **symbole** sur l'étiquette parmi : croix, croissant, étoile, cercle, triangle, losange.
+| Joueurs           | Première place             | Deuxième place           | Troisième place    | Quatrième place     |
+| ----------------- | -------------------------- | ------------------------ | ------------------ | ------------------- |
+| 3                 | Lettre et posologie        | Pharmacopée              | Loupe et contrôles |                     |
+| 4                 | Lettre                     | Pharmacopée              | Loupe et contrôles | Posologie et courbe |
+| 2 après un départ | Lettre, loupe et contrôles | Pharmacopée et posologie |                    |                     |
 
-L'écran ne montre **aucun nom de médicament**. Il réagit aux résultats (flacon qui s'allume, erreur, module résolu).
+À trois joueurs au lancement, la feuille de température est à droite de l’armoire sur l’écran commun. À quatre, elle accompagne la posologie sur le téléphone. L’écran montre alors un dossier fermé intitulé « Dossier de la chambre 12 ». En cas de départ, la répartition des pièces est recalculée avec les places restantes. L’emplacement de la courbe reste celui choisi au lancement.
 
-## Les 4 pièces d'information
+## Administration
 
-| Pièce | Contenu | Exemple |
-|---|---|---|
-| `prescription` (ordonnance) | Nom du patient + médicament prescrit | « Patient : M. Lin · Médicament : Quinine » |
-| `registry` (registre) | Correspondance médicament → symbole, pour les 6 médicaments | « Quinine : losange, Iode : croix, … » |
-| `safety` (fiche de sécurité) | 2 couleurs de bouchon contaminées, à ne jamais utiliser | « Bouchons ambre et vert : NE PAS UTILISER » |
-| `dosage` (cahier de garde) | Liste de 4 patients avec leur nombre de doses (1 à 4) | « M. Lin : 3 doses, Mme Zhao : 1 dose, … » |
+Le préparateur sélectionne un flacon de 1 à 8 et une dose de 1 à 4, puis appuie sur **Administrer**. Le téléphone envoie `{ type: 'administer', bottle, doses }`.
 
-Médicaments : Quinine, Iode, Morphine, Camphre, Digitaline, Sulfamide.
+- Le bon flacon sain et la bonne dose donnent `solved`. Le flacon s’illumine sur l’écran commun et la légende annonce que le patient respire mieux.
+- Un mauvais flacon ou une mauvaise dose donne `error`. L’armoire tremble et le préparateur peut réessayer.
+- Une action invalide ou envoyée par une autre place est refusée sans erreur comptée.
 
-**Langues (voir `docs/lore.md`, section Agents)** : le registre est écrit en chinois (`lang: "zh"`), l'ordonnance et la fiche de sécurité en français (`lang: "fr"`, hôpital de la Concession). Un agent qui parle la langue reçoit la pièce traduite. Sinon, la pièce arrive en version brute avec un lexique : par exemple 奎宁 = Quinine, 碘 = Iode, 吗啡 = Morphine, 樟脑 = Camphre, 洋地黄 = Digitaline, 磺胺 = Sulfamide. La répartition tourniquet ci-dessous reste la règle par défaut ; le moteur l'ajuste seulement pour donner une pièce à un agent compatible quand c'est possible.
+## Génération et vérifications
 
-## Contrôles
+Le serveur tire le médicament, un modèle de lettre, l’ordre du lexique, les flacons et leurs gravures, les relevés de température et les doses de la table. Chaque médicament a trois doses distinctes pour que la tranche de fièvre compte. Au moins un flacon d’un autre médicament est sain, de sorte que l’inspection seule ne suffit pas à choisir. Le texte de la lettre est parcouru dans l’ordre pour marquer la première occurrence disponible de chaque lettre du nom. Un post-scriptum est généré si le modèle ne suffit pas. Le serveur conserve la solution et transmet à chaque vue les indices qui lui sont destinés.
 
-Le joueur qui a les contrôles (le « préparateur ») voit sur son téléphone :
-1. 6 boutons **Flacon 1 à 6** (sélection, pas encore d'erreur possible) ;
-2. un sélecteur **Doses : 1 à 4** ;
-3. un bouton **Administrer**, qui envoie l'action.
+`debug.solution` indique le médicament dans les deux langues, le flacon sain, son pendant contaminé, le maximum de fièvre et la dose. `debug.solve` produit l’action gagnante pour le préparateur présent.
 
-Les autres joueurs voient leur pièce d'information, sans contrôles.
-
-## Répartition selon le nombre de joueurs
-
-Ordre des pièces : `[prescription, registry, safety, dosage]`. La pièce `i` va à `slots[i % n]`. Les contrôles vont toujours à `slots[0]`.
-
-| Joueurs | `slots[0]` | `slots[1]` | `slots[2]` | `slots[3]` |
-|---|---|---|---|---|
-| 2 | contrôles + ordonnance + sécurité | registre + cahier | | |
-| 3 | contrôles + ordonnance + cahier | registre | sécurité | |
-| 4 | contrôles + ordonnance | registre | sécurité | cahier |
-
-Propriété garantie : **personne ne peut résoudre seul**, car l'ordonnance et le registre ne sont jamais sur le même téléphone.
-
-En cas de **redistribution** (un joueur parti), on rappelle simplement `viewFor` avec la nouvelle liste `slots` : la répartition se recalcule toute seule, l'état du module ne change pas.
-
-## Génération (`setup`)
-
-À partir de `rng` :
-1. Associer aléatoirement les 6 médicaments aux 6 symboles (registre).
-2. Choisir le médicament prescrit et un nom de patient (parmi une liste de 8 noms).
-3. Choisir 2 couleurs contaminées.
-4. Générer les 6 flacons de façon à ce que **exactement 2 flacons** portent le symbole du médicament prescrit :
-   - le **bon flacon** a une couleur saine ;
-   - le **leurre** a une couleur contaminée.
-   Les 4 autres flacons ont des symboles différents de celui-ci, couleurs au hasard.
-5. Générer le cahier de garde : le patient prescrit + 3 autres, chacun avec un nombre de doses de 1 à 4.
-
-Le leurre force l'équipe à utiliser la fiche de sécurité : sans elle, une chance sur deux de se tromper.
-
-### État (exemple)
-
-```json
-{
-  "registry": { "Quinine": "diamond", "Iode": "cross", "Morphine": "star", "Camphre": "circle", "Digitaline": "crescent", "Sulfamide": "triangle" },
-  "prescription": { "patient": "M. Lin", "drug": "Quinine" },
-  "contaminated": ["amber", "green"],
-  "bottles": [
-    { "color": "red", "symbol": "star" },
-    { "color": "amber", "symbol": "diamond" },
-    { "color": "blue", "symbol": "cross" },
-    { "color": "white", "symbol": "diamond" },
-    { "color": "green", "symbol": "circle" },
-    { "color": "blue", "symbol": "triangle" }
-  ],
-  "dosage": { "M. Lin": 3, "Mme Zhao": 1, "M. Wu": 4, "Mme Chen": 2 },
-  "solution": { "bottle": 4, "doses": 3 }
-}
-```
-
-`solution` n'est jamais envoyé au client.
-
-## Vues
-
-`screenView(state)` : `{ bottles: [{ index, color, symbol }] }`
-
-`viewFor(state, slot, slots)` :
-
-```json
-{
-  "canAct": true,
-  "pieces": [
-    { "type": "prescription", "patient": "M. Lin", "drug": "Quinine" },
-    { "type": "safety", "contaminated": ["amber", "green"] }
-  ]
-}
-```
-
-## Actions (`handleAction`)
-
-| Action | Condition | Résultat |
-|---|---|---|
-| `{ type: "administer", bottle: 1-6, doses: 1-4 }` | envoyée par un slot qui n'a pas `canAct` | refus `INVALID_ACTION` (pas d'erreur comptée) |
-| idem | bon flacon et bonnes doses | `solved` |
-| idem | mauvais flacon ou mauvaises doses | `error` (le module reste actif, même état) |
-
-Après une erreur, l'état ne change pas : l'équipe corrige et réessaie.
-
-## Solution (pour l'exemple ci-dessus)
-
-1. L'ordonnance dit **Quinine** pour **M. Lin**.
-2. Le registre dit Quinine = **losange**.
-3. Deux flacons ont un losange : le 2 (ambre) et le 4 (blanc). La fiche de sécurité interdit l'ambre, donc **flacon 4**.
-4. Le cahier de garde dit M. Lin = **3 doses**.
-5. Le préparateur choisit flacon 4, 3 doses, Administrer.
-
-## Tests Vitest
-
-- `setup` : exactement 2 flacons avec le symbole cible, le bon a une couleur saine, le leurre une couleur contaminée ; le patient prescrit est dans le cahier.
-- `setup` : même graine = même état (déterminisme).
-- `viewFor` à 2, 3 et 4 joueurs : chaque pièce est distribuée une seule fois, ordonnance et registre jamais sur le même slot, un seul slot a `canAct`.
-- `viewFor` ne contient jamais `solution`.
-- `handleAction` : bonne réponse → `solved`, mauvais flacon → `error`, mauvaises doses → `error`, slot sans contrôles → refus.
-
-## Pistes si trop facile
-
-- Passer à 3 couleurs contaminées et 3 flacons au bon symbole.
-- Ajouter une règle au cahier : « si le patient a plus de 60 ans, une dose de moins ».
+Les tests vérifient 300 graines à trois joueurs et 300 à quatre joueurs. Ils couvrent la lettre, la contamination, le calcul de dose, le contenu des vues, les actions et la redistribution à deux.

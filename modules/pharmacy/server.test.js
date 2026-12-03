@@ -1,148 +1,193 @@
+// @ts-check
 import { describe, expect, it } from 'vitest';
 import { createRng } from '../kit/rng.js';
-import pharmacy, { DRUGS_ZH, debug, piecesOf } from './server.js';
+import pharmacy, { DRUGS_ZH, debug } from './server.js';
 
-const SLOT_SETS = {
-  2: ['P1', 'P2'],
-  3: ['P1', 'P2', 'P3'],
-  4: ['P1', 'P2', 'P3', 'P4'],
-};
-const make = (seed = 1, n = 4) => pharmacy.setup({ slots: SLOT_SETS[n], rng: createRng(seed) });
+/** @typedef {import('@unlockers/shared/types.js').Slot} Slot */
+/** @typedef {import('./server.js').Bottle} Bottle */
 
-describe('pharmacy.setup', () => {
-  for (const n of [2, 3, 4]) {
-    it(`génère un état valide à ${n} joueurs (300 graines)`, () => {
+/** @type {Slot[]} */
+const SLOTS = ['P1', 'P2', 'P3', 'P4'];
+const PIECES = ['letter', 'lexicon', 'loupe', 'dosage'];
+
+/** @param {Bottle} bottle */
+const hasCompass = (bottle) => bottle.engravings.some(({ type }) => type === 'compass');
+
+/** @param {string} text */
+const normalize = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
+
+describe('La pharmacie v3', () => {
+  for (const n of [3, 4]) {
+    const slots = SLOTS.slice(0, n);
+
+    it(`génère et résout 300 parties à ${n} joueurs`, () => {
       for (let seed = 0; seed < 300; seed += 1) {
-        const state = make(seed, n);
-        const target = state.registry[state.prescription.drug];
-        const withTarget = state.bottles
-          .map((b, i) => ({ ...b, index: i + 1 }))
-          .filter((b) => b.symbol === target);
+        const state = pharmacy.setup({ slots, rng: createRng(seed) });
+        const { drug, bottles, chart, dosage, solution } = state;
+        const views = slots.map(
+          (slot) =>
+            /** @type {import('./phone.js').PhoneView} */ (pharmacy.viewFor(state, slot, slots)),
+        );
+        const screen = /** @type {import('./screen.js').ScreenView} */ (pharmacy.screenView(state));
+        const letter = views[0].pieces.find((piece) => piece.type === 'letter');
+        const lexicon = views[1].pieces.find((piece) => piece.type === 'lexicon');
+        const loupe = views[2].pieces.find((piece) => piece.type === 'loupe');
+        const posology = views[n === 3 ? 0 : 3].pieces.find((piece) => piece.type === 'dosage');
 
-        expect(state.bottles).toHaveLength(n === 2 ? 4 : 6);
-        expect(state.contaminated).toHaveLength(n === 2 ? 1 : 2);
-        expect(state.useDosage).toBe(n >= 3);
-        expect(withTarget).toHaveLength(2);
-        const good = withTarget.find((b) => b.index === state.solution.bottle);
-        const decoy = withTarget.find((b) => b.index !== state.solution.bottle);
-        expect(state.contaminated).not.toContain(good.color);
-        expect(state.contaminated).toContain(decoy.color);
-        if (state.useDosage) {
-          expect(state.dosage[state.prescription.patient]).toBe(state.solution.doses);
-        } else {
-          expect(state.solution.doses).toBe(1);
+        const name = normalize(drug);
+        const marked = letter.segments
+          .filter(({ mark }) => mark)
+          .map(({ text }) => text)
+          .join('');
+        const chars = letter.segments.flatMap(({ text, mark }) =>
+          [...text].map((char) => ({ char, mark })),
+        );
+        let next = 0;
+        const earliest = chars.map(({ char }) => {
+          const mark = normalize(char) === name[next];
+          if (mark) next += 1;
+          return mark;
+        });
+        expect(normalize(marked)).toBe(name);
+        expect(chars.map(({ mark }) => mark)).toEqual(earliest);
+        expect(chars.map(({ char }) => char).join('')).toContain(
+          'une boussole sans aiguille, gravée minuscule',
+        );
+
+        expect(lexicon.entries).toHaveLength(9);
+        expect(Object.fromEntries(lexicon.entries.map(({ fr, zh }) => [fr, zh]))).toEqual(DRUGS_ZH);
+        const target = bottles.filter((bottle) => bottle.drug === drug);
+        const others = bottles.filter((bottle) => bottle.drug !== drug);
+        expect(bottles).toHaveLength(8);
+        expect(target).toHaveLength(2);
+        expect(target.filter(hasCompass)).toHaveLength(1);
+        expect(new Set(others.map((bottle) => bottle.drug)).size).toBeGreaterThanOrEqual(4);
+        expect(others.some(hasCompass)).toBe(true);
+        expect(others.some((bottle) => !hasCompass(bottle))).toBe(true);
+        const goodBottle = bottles[solution.bottle - 1];
+        expect(goodBottle.drug).toBe(drug);
+        expect(hasCompass(goodBottle)).toBe(false);
+        for (const bottle of bottles) {
+          expect([1, 2]).toContain(bottle.engravings.length);
+          expect(bottle.engravings.every(({ x, y }) => x > 0 && x < 1 && y > 0 && y < 1)).toBe(
+            true,
+          );
+        }
+
+        expect(chart.map(({ hour }) => hour)).toEqual([20, 22, 0, 2, 4, 6]);
+        const temperatures = chart.map(({ temperature }) => temperature);
+        expect(
+          temperatures.every(
+            (value) => value >= 37.5 && value <= 40.8 && Number.isInteger(value * 10),
+          ),
+        ).toBe(true);
+        const peak = Math.max(...temperatures);
+        const band = peak >= 40 ? 2 : peak >= 39 ? 1 : 0;
+        expect(solution.doses).toBe(dosage[drug][band]);
+        expect(Object.values(dosage)).toHaveLength(9);
+        expect(
+          Object.values(dosage).every(
+            (doses) => doses.length === 3 && doses.every((dose) => [1, 2, 3, 4].includes(dose)),
+          ),
+        ).toBe(true);
+
+        expect(views.flatMap(({ pieces }) => pieces.map(({ type }) => type)).sort()).toEqual(
+          [...PIECES].sort(),
+        );
+        expect(views.map(({ canAct }) => canAct)).toEqual(slots.map((slot) => slot === 'P3'));
+        expect(views.map(({ controller }) => controller)).toEqual(slots.map(() => 'P3'));
+        for (const view of views) {
+          expect(
+            view.pieces.some(({ type }) => type === 'letter') &&
+              view.pieces.some(({ type }) => type === 'loupe'),
+          ).toBe(false);
+        }
+        expect(loupe.bottles).toEqual(
+          bottles.map(({ color, engravings }, i) => ({ index: i + 1, color, engravings })),
+        );
+        expect(screen.bottles).toEqual(
+          bottles.map(({ color, drug }, i) => ({ index: i + 1, color, zh: DRUGS_ZH[drug] })),
+        );
+        expect(state.chartOnPhone).toBe(n === 4);
+        expect(posology.chart).toEqual(n === 4 ? chart : null);
+        expect(screen.chart).toEqual(n === 3 ? chart : null);
+        expect(screen.administered).toBeNull();
+        expect(JSON.stringify([...views, screen])).not.toContain('"solution"');
+
+        const [[preparer, action]] = debug.solve(state, slots);
+        expect(debug.solve(state, slots)).toEqual([['P3', { type: 'administer', ...solution }]]);
+        const out = pharmacy.handleAction(state, preparer, action, slots);
+        expect(out.result).toBe('solved');
+        expect(pharmacy.screenView(out.state)).toHaveProperty('administered', solution.bottle);
+        expect(pharmacy.viewFor(out.state, preparer, slots)).toHaveProperty('solved', true);
+
+        const markedBottle =
+          bottles.findIndex((bottle) => bottle.drug === drug && hasCompass(bottle)) + 1;
+        const wrongDrug =
+          bottles.findIndex((bottle) => bottle.drug !== drug && !hasCompass(bottle)) + 1;
+        const wrongDose = (solution.doses % 4) + 1;
+        for (const prescription of [
+          { bottle: markedBottle, doses: solution.doses },
+          {
+            bottle: wrongDrug,
+            doses: solution.doses,
+          },
+          { bottle: solution.bottle, doses: wrongDose },
+        ]) {
+          expect(
+            pharmacy.handleAction(state, preparer, { type: 'administer', ...prescription }, slots),
+          ).toEqual({ result: 'error', state });
+        }
+        for (const slot of slots.filter((slot) => slot !== preparer)) {
+          expect(() => pharmacy.handleAction(state, slot, action, slots)).toThrow(
+            'Seul le préparateur',
+          );
         }
       }
     });
-  }
 
-  it('même graine = même état', () => {
-    expect(make(42)).toEqual(make(42));
-  });
-});
+    it(`redistribue depuis ${n} joueurs en gardant la courbe à son emplacement`, () => {
+      const state = pharmacy.setup({ slots, rng: createRng(7) });
+      const remaining = slots.slice(1, 3);
+      const views = remaining.map(
+        (slot) =>
+          /** @type {import('./phone.js').PhoneView} */ (pharmacy.viewFor(state, slot, remaining)),
+      );
+      expect(views.map(({ pieces }) => pieces.map(({ type }) => type))).toEqual([
+        ['letter', 'loupe'],
+        ['lexicon', 'dosage'],
+      ]);
+      expect(views.map(({ canAct }) => canAct)).toEqual([true, false]);
+      expect(views[1].pieces[1]).toHaveProperty('chart', n === 4 ? state.chart : null);
+      expect(pharmacy.screenView(state)).toHaveProperty('chart', n === 3 ? state.chart : null);
 
-describe('pharmacy.viewFor', () => {
-  for (const n of [2, 3, 4]) {
-    it(`répartit les pièces à ${n} joueurs sans qu'un joueur puisse résoudre seul`, () => {
-      const slots = SLOT_SETS[n];
-      const state = make(7, n);
-      const views = slots.map((slot) => pharmacy.viewFor(state, slot, slots));
-      const types = views.flatMap((v) => v.pieces.map((p) => p.type));
-
-      expect(types.sort()).toEqual([...piecesOf(state)].sort());
-      expect(views.filter((v) => v.canAct)).toHaveLength(1);
-      views.forEach((v) => {
-        const mine = v.pieces.map((p) => p.type);
-        // Le registre chinois et son lexique ne sont jamais sur le même téléphone.
-        expect(mine.includes('registry') && mine.includes('lexicon')).toBe(false);
-        expect(JSON.stringify(v)).not.toContain('solution');
-      });
-      // Le préparateur n'a jamais le registre ; à partir de 3 joueurs, ni le lexique.
-      const controller = views.find((v) => v.canAct);
-      const controllerTypes = controller.pieces.map((p) => p.type);
-      expect(controllerTypes).not.toContain('registry');
-      if (n >= 3) expect(controllerTypes).not.toContain('lexicon');
+      const [[preparer, action]] = debug.solve(state, remaining);
+      expect(preparer).toBe('P2');
+      expect(() => pharmacy.handleAction(state, 'P3', action, remaining)).toThrow();
+      expect(pharmacy.handleAction(state, preparer, action, remaining).result).toBe('solved');
     });
   }
 
-  it('le registre est en chinois seulement, le lexique fait le lien', () => {
-    const slots = SLOT_SETS[2];
-    const state = make(3, 2);
-    const registry = pharmacy.viewFor(state, 'P1', slots).pieces.find((p) => p.type === 'registry');
-    const lexicon = pharmacy.viewFor(state, 'P2', slots).pieces.find((p) => p.type === 'lexicon');
-    expect(registry.entries[0]).not.toHaveProperty('fr');
-    expect(Object.values(DRUGS_ZH)).toContain(registry.entries[0].zh);
-    expect(lexicon.entries).toHaveLength(6);
+  it('refuse les actions mal formées et les valeurs hors bornes', () => {
+    const state = pharmacy.setup({ slots: SLOTS, rng: createRng(18) });
+    const act = (/** @type {unknown} */ action) =>
+      pharmacy.handleAction(state, 'P3', action, SLOTS);
+    for (const action of [
+      null,
+      { type: 'open', bottle: 1, doses: 1 },
+      ...[0, 9, 1.5, '1'].map((bottle) => ({ type: 'administer', bottle, doses: 1 })),
+      ...[0, 5, 2.5, '1', undefined].map((doses) => ({ type: 'administer', bottle: 1, doses })),
+    ])
+      expect(() => act(action)).toThrow();
   });
 
-  it('redistribue si le préparateur est parti', () => {
-    const state = make(5, 3); // préparateur = P3
-    const remaining = ['P1', 'P2'];
-    const actors = remaining.filter((s) => pharmacy.viewFor(state, s, remaining).canAct);
-    expect(actors).toHaveLength(1);
-    const pieces = remaining.flatMap((s) =>
-      pharmacy.viewFor(state, s, remaining).pieces.map((p) => p.type),
+  it('génère un état déterministe et sérialisable', () => {
+    const make = () => pharmacy.setup({ slots: SLOTS, rng: createRng(42) });
+    const state = make();
+    expect(state).toEqual(make());
+    expect(state).toEqual(JSON.parse(JSON.stringify(state)));
+    expect(debug.solution(state, SLOTS)).toContain(
+      `Médicament : ${normalize(state.drug)} (${DRUGS_ZH[state.drug]})`,
     );
-    expect(pieces.sort()).toEqual([...piecesOf(state)].sort());
-  });
-
-  it("ne révèle pas la solution à l'écran", () => {
-    const view = pharmacy.screenView(make(11));
-    expect(JSON.stringify(view)).not.toContain('solution');
-  });
-});
-
-describe('pharmacy.handleAction', () => {
-  for (const n of [2, 4]) {
-    const slots = SLOT_SETS[n];
-    const state = make(13, n);
-    const { bottle, doses } = state.solution;
-    const controller = slots.find((s) => pharmacy.viewFor(state, s, slots).canAct);
-    const act = (action, slot = controller) => pharmacy.handleAction(state, slot, action, slots);
-
-    it(`bonne réponse → solved (${n} joueurs)`, () => {
-      expect(act({ type: 'administer', bottle, doses }).result).toBe('solved');
-    });
-
-    it(`mauvais flacon → error, état inchangé (${n} joueurs)`, () => {
-      const out = act({ type: 'administer', bottle: (bottle % state.bottles.length) + 1, doses });
-      expect(out.result).toBe('error');
-      expect(out.state).toEqual(state);
-    });
-
-    it(`refuse une place sans contrôles (${n} joueurs)`, () => {
-      const other = slots.find((s) => s !== controller);
-      expect(() => act({ type: 'administer', bottle, doses }, other)).toThrow();
-    });
-  }
-
-  it('compte les doses à partir de 3 joueurs', () => {
-    const slots = SLOT_SETS[3];
-    const state = make(21, 3);
-    const { bottle, doses } = state.solution;
-    const out = pharmacy.handleAction(
-      state,
-      'P3',
-      { type: 'administer', bottle, doses: (doses % 4) + 1 },
-      slots,
-    );
-    expect(out.result).toBe('error');
-  });
-
-  it('refuse une action mal formée', () => {
-    const state = make(2, 4);
-    const act = (action) => pharmacy.handleAction(state, 'P4', action, SLOT_SETS[4]);
-    expect(() => act({ type: 'administer', bottle: 9, doses: 1 })).toThrow();
-    expect(() => act({ type: 'open' })).toThrow();
-    expect(() => act(null)).toThrow();
-  });
-
-  it('debug.solve résout le module', () => {
-    for (const n of [2, 3, 4]) {
-      const slots = SLOT_SETS[n];
-      const state = make(99, n);
-      const [[slot, action]] = debug.solve(state, slots);
-      expect(pharmacy.handleAction(state, slot, action, slots).result).toBe('solved');
-    }
   });
 });

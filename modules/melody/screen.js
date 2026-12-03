@@ -11,7 +11,7 @@ const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__melodyLayer';
 /** Grille du haut-parleur dans l'image de la porte (coordonnées écran 960 × 540). */
-const GRILLE = Object.freeze({ x: 345, y: 232, w: 268, h: 54 });
+const GRILLE = Object.freeze({ x: 377, y: 236, w: 206, h: 50 });
 
 /** Décor : la salle des coffres d'une ancienne banque, porte ronde en acier avec une grille de haut-parleur. */
 const IMAGES = Object.freeze({
