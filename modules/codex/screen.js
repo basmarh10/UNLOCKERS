@@ -2,7 +2,7 @@
 /**
  * Énigme « Le codex miroir » (rendu sur l'écran commun, Phaser 3, Alan).
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
- * `view` : `{ parts: [{ number, icon, active }], progress, total, solved }`.
+ * `view` : `{ parts: [{ number, active }], progress, total, solved }`.
  * Décor : l'atelier de Léonard (bande dessinée noire, modules/kit/backgrounds).
  */
 import { comicCaption, prepareLayer } from '../kit/assets.js';
@@ -24,49 +24,53 @@ const IMAGES = Object.freeze({
 });
 
 /**
- * Petit pictogramme à l'encre pour chaque pièce.
+ * Signe abstrait de Léonard pour chaque numéro de pièce. Volontairement sans rapport avec
+ * la forme de la pièce : seule la légende (sur un téléphone) dit quelle pièce est où.
  * @param {any} g Phaser.GameObjects.Graphics
- * @param {string} icon
+ * @param {number} number 1 à 6
  * @param {number} x
  * @param {number} y
  * @param {number} color
  */
-function drawIcon(g, icon, x, y, color) {
+function drawSign(g, number, x, y, color) {
   g.lineStyle(3, color, 1);
   g.fillStyle(color, 1);
-  if (icon === 'wheel') {
-    g.strokeCircle(x, y, 20);
-    for (let i = 0; i < 8; i += 1) {
-      const a = (i * Math.PI) / 4;
-      g.lineBetween(x, y, x + Math.cos(a) * 20, y + Math.sin(a) * 20);
-    }
-  } else if (icon === 'lever') {
-    g.lineBetween(x - 18, y + 16, x + 14, y - 18);
-    g.fillCircle(x + 14, y - 18, 6);
-    g.fillRect(x - 24, y + 14, 20, 6);
-  } else if (icon === 'rope') {
-    for (let i = -18; i < 18; i += 6) g.strokeCircle(x + i * 0.3, y + i, 4);
-  } else if (icon === 'sail') {
-    g.fillTriangle(x - 16, y + 18, x + 16, y + 18, x - 4, y - 20);
-    g.lineBetween(x - 4, y - 20, x - 4, y + 22);
-  } else if (icon === 'screw') {
-    g.strokeRect(x - 6, y - 20, 12, 40);
-    for (let i = -16; i <= 16; i += 8) g.lineBetween(x - 10, i + y, x + 10, i + y + 4);
-  } else if (icon === 'wing') {
-    g.beginPath();
-    g.moveTo(x - 22, y + 10);
-    g.lineTo(x + 22, y - 16);
-    g.lineTo(x + 10, y + 4);
-    g.lineTo(x + 18, y + 14);
-    g.closePath();
-    g.strokePath();
-    for (let i = -10; i <= 10; i += 10) g.lineBetween(x + i - 4, y + 2, x + i + 4, y + 14);
+  const n = (number - 1) % 6;
+  if (n === 0) {
+    g.strokeCircle(x, y, 16);
+    g.fillCircle(x, y, 4);
+  } else if (n === 1) {
+    g.strokeTriangle(x, y - 18, x - 17, y + 13, x + 17, y + 13);
+    g.lineBetween(x - 10, y + 2, x + 10, y + 2);
+  } else if (n === 2) {
+    g.lineBetween(x - 16, y - 16, x + 16, y + 16);
+    g.lineBetween(x + 16, y - 16, x - 16, y + 16);
+    g.strokeCircle(x, y, 7);
+  } else if (n === 3) {
+    g.strokePoints(
+      [
+        { x, y: y - 18 },
+        { x: x + 15, y },
+        { x, y: y + 18 },
+        { x: x - 15, y },
+      ],
+      true,
+    );
+    g.lineBetween(x, y - 18, x, y + 18);
+  } else if (n === 4) {
+    g.lineBetween(x - 16, y - 8, x + 16, y - 8);
+    g.lineBetween(x - 16, y + 8, x + 16, y + 8);
+    g.lineBetween(x - 6, y - 18, x + 6, y + 18);
+  } else {
+    g.strokeCircle(x - 7, y, 9);
+    g.strokeCircle(x + 7, y, 9);
+    g.lineBetween(x, y - 18, x, y + 18);
   }
 }
 
 /**
  * @param {any} scene Phaser.Scene
- * @param {{ parts: { number: number, icon: string, active: boolean }[], progress: number, total: number, solved: boolean }} view
+ * @param {{ parts: { number: number, active: boolean }[], progress: number, total: number, solved: boolean }} view
  */
 export function render(scene, view) {
   const { layer, ready } = prepareLayer(scene, LAYER, view, IMAGES, render, 'florence-bg');
@@ -141,7 +145,7 @@ export function render(scene, view) {
     layer.add(p);
     p.fillStyle(0xf6ecd2, 1).fillCircle(x, y, 38);
     p.lineStyle(4, part.active ? color : 0x0b0b0c, 1).strokeCircle(x, y, 38);
-    drawIcon(p, part.icon, x, y - 4, color);
+    drawSign(p, part.number, x, y - 4, color);
     layer.add(
       scene.add
         .text(x + 30, y - 40, String(part.number), {

@@ -22,7 +22,9 @@ describe('pigments', () => {
       const slots = SLOT_SETS[n];
       const state = make(3, n);
       const views = slots.map((s) => pigments.viewFor(state, s, slots));
-      expect(views.filter((v) => v.recipes)).toHaveLength(1);
+      expect(views.filter((v) => v.recipes)).toHaveLength(n >= 4 ? 2 : 1);
+      const pages = views.flatMap((v) => v.recipes ?? []).map((r) => r.pigment);
+      expect(pages.sort()).toEqual([...state.jars].sort());
       expect(views.filter((v) => v.lexicon)).toHaveLength(1);
       expect(views.filter((v) => v.jars)).toHaveLength(1);
       expect(views.filter((v) => v.rule)).toHaveLength(n >= 3 ? 1 : 0);
@@ -49,6 +51,26 @@ describe('pigments', () => {
     expect(pigments.handleAction(state, operator, { type: 'mix', jars: wrong }, slots).result).toBe(
       'error',
     );
+  });
+
+  it('sans blanc, les deux jaunes se valent ; avec blanc, seul le giallolino passe', () => {
+    const slots = SLOT_SETS[3];
+    for (let seed = 0; seed < 300; seed += 1) {
+      const state = make(seed, 3);
+      const [[operator]] = debug.solve(state, slots);
+      const parts = TARGETS[state.target].parts;
+      if (!parts.includes('giallo')) continue;
+      const swap = (y) => state.solution.map((p) => (PIGMENTS[p].color === 'giallo' ? y : p));
+      const expected = parts.includes('bianco') ? 'error' : 'solved';
+      expect(
+        pigments.handleAction(state, operator, { type: 'mix', jars: swap('orpimento') }, slots)
+          .result,
+      ).toBe(expected);
+      expect(
+        pigments.handleAction(state, operator, { type: 'mix', jars: swap('giallolino') }, slots)
+          .result,
+      ).toBe('solved');
+    }
   });
 
   it('refuse les autres joueurs et les mélanges mal formés', () => {

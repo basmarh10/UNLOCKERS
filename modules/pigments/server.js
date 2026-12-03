@@ -80,9 +80,27 @@ export function operatorOf(state, slots) {
 }
 
 /** @param {PigmentsState} state */
-function pieceOrder(state) {
-  // recettes et lexique sur deux téléphones différents
+function pieceOrder(state, n) {
+  // recettes et lexique sur deux téléphones différents ; à 4 joueurs et plus, le carnet
+  // de recettes est déchiré en deux moitiés confiées à deux joueurs
+  if (n >= 4) return ['recipesA', 'lexicon', 'recipesB', 'rule'];
   return state.useRule ? ['recipes', 'lexicon', 'rule'] : ['recipes', 'lexicon'];
+}
+
+/**
+ * Le mélange donne-t-il la bonne couleur ? On compare les couleurs de base, pas les pots :
+ * les deux jaunes se valent, sauf quand la règle de l'orpiment l'interdit.
+ * @param {PigmentsState} state
+ * @param {readonly string[]} jars
+ */
+export function mixMatches(state, jars) {
+  const want = [...TARGETS[state.target].parts].sort();
+  const got = jars.map((j) => PIGMENTS[j].color).sort();
+  return (
+    want.length === got.length &&
+    want.every((c, i) => c === got[i]) &&
+    !(state.useRule && breaksRule(jars))
+  );
 }
 
 /** @type {import('@unlockers/shared/types.js').ModuleDefinition<PigmentsState>} */
@@ -120,11 +138,19 @@ export default {
 
   viewFor(state, slot, slots) {
     const operator = operatorOf(state, slots);
-    const mine = distribute(pieceOrder(state), slots)[slot] ?? [];
+    const mine = distribute(pieceOrder(state, slots.length), slots)[slot] ?? [];
     /** @type {any} */
     const view = { operator, count: TARGETS[state.target].parts.length };
-    if (mine.includes('recipes')) {
-      view.recipes = state.jars.map((p) => ({ pigment: p, color: PIGMENTS[p].color }));
+    const half = Math.ceil(state.jars.length / 2);
+    const recipeJars = state.jars.filter(
+      (_, i) =>
+        mine.includes('recipes') ||
+        (mine.includes('recipesA') && i < half) ||
+        (mine.includes('recipesB') && i >= half),
+    );
+    if (recipeJars.length > 0) {
+      view.recipes = recipeJars.map((p) => ({ pigment: p, color: PIGMENTS[p].color }));
+      if (!mine.includes('recipes') && recipeJars.length < state.jars.length) view.torn = true;
     }
     if (mine.includes('lexicon')) {
       view.lexicon = Object.entries(BASE_COLORS).map(([it, c]) => ({ it, fr: c.fr }));
@@ -160,11 +186,7 @@ export default {
     if (jars.length < 2 || jars.some((j) => !state.jars.includes(j))) {
       throw new Error('Mélange invalide');
     }
-    const ok =
-      jars.length === state.solution.length &&
-      state.solution.every((p) => jars.includes(p)) &&
-      !(state.useRule && breaksRule(jars));
-    return ok
+    return mixMatches(state, jars)
       ? { result: 'solved', state: { ...state, solved: true } }
       : { result: 'error', state };
   },

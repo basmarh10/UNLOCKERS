@@ -557,6 +557,14 @@ body {
   border-color: var(--lacquer);
   color: #f0b3a8;
 }
+.chip.crossed {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--fg);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  opacity: 0.4;
+}
 .success {
   margin: 0;
   padding: 12px;

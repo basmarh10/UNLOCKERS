@@ -6,12 +6,14 @@
  */
 import { prepareLayer } from '../kit/assets.js';
 
-const C = Object.freeze({ holo: 0x4fd1ff, base: 0x1f3a5c, red: 0xff4f6d });
+const C = Object.freeze({ holo: 0xf2a541, base: 0x5c4a36, red: 0xe2582f });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__hologramsLayer';
+/** Pied des hologrammes : sur l'estrade du décor. */
+const BASE_Y = 380;
 
-/** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
+/** Décor : la galerie des fondateurs, un ancien passage couvert avec une estrade. */
 const IMAGES = Object.freeze({
   'holograms-bg': new URL('./assets/background.webp', import.meta.url).href,
   'holograms-figure': new URL('./assets/hologram.webp', import.meta.url).href,
@@ -30,7 +32,9 @@ export function render(scene, view) {
       .text(480, 122, 'LES FONDATEURS DE L’AGENCE  ·  QUI EST LE CARTOGRAPHE ?', {
         fontFamily: FONT_DISPLAY,
         fontSize: '18px',
-        color: '#4fd1ff',
+        color: '#f2c46b',
+        backgroundColor: 'rgba(20,17,14,0.85)',
+        padding: { x: 10, y: 3 },
       })
       .setOrigin(0.5),
   );
@@ -42,9 +46,9 @@ export function render(scene, view) {
     const figure = scene.add.container(x, 0);
     if (scene.textures.exists('holograms-figure')) {
       // Hologramme dessiné (fond noir lumineux) : mode additif, le noir disparaît.
-      const img = scene.add.image(0, 345, 'holograms-figure').setOrigin(0.5, 1);
-      img.setScale(205 / img.height).setBlendMode('ADD');
-      if (caught) img.setTint(0xff6f8a);
+      const img = scene.add.image(0, BASE_Y, 'holograms-figure').setOrigin(0.5, 1);
+      img.setScale(215 / img.height).setBlendMode('ADD');
+      if (caught) img.setTint(0xff7a4a);
       figure.add(img);
     } else {
       const g = scene.add.graphics();
@@ -70,20 +74,24 @@ export function render(scene, view) {
     }
     layer.add(
       scene.add
-        .text(x, 360, `${f.number}. ${f.name}`, {
+        .text(x, BASE_Y + 16, `${f.number}. ${f.name}`, {
           fontFamily: FONT_BODY,
           fontSize: '14px',
-          color: caught ? '#ff8c9c' : '#cfe9ff',
+          color: caught ? '#ff9a6b' : '#f6e6c4',
           fontStyle: 'bold',
+          backgroundColor: 'rgba(20,17,14,0.9)',
+          padding: { x: 6, y: 2 },
         })
         .setOrigin(0.5),
     );
     layer.add(
       scene.add
-        .text(x, 380, f.lines.join('\n'), {
+        .text(x, BASE_Y + 34, f.lines.join('\n'), {
           fontFamily: FONT_BODY,
           fontSize: '11px',
-          color: '#9cc2e0',
+          color: '#d9c6a3',
+          backgroundColor: 'rgba(20,17,14,0.85)',
+          padding: { x: 6, y: 3 },
           align: 'center',
           lineSpacing: 3,
         })
@@ -95,11 +103,17 @@ export function render(scene, view) {
     scene.add
       .text(
         480,
-        514,
+        522,
         view.solved
           ? 'Le Cartographe est démasqué : c’est le fondateur de l’Agence.'
           : 'Croisez vos souvenirs : un seul fondateur correspond à tous.',
-        { fontFamily: FONT_BODY, fontSize: '15px', color: '#e4ddcc' },
+        {
+          fontFamily: FONT_BODY,
+          fontSize: '15px',
+          color: '#f6e6c4',
+          backgroundColor: 'rgba(20,17,14,0.85)',
+          padding: { x: 8, y: 2 },
+        },
       )
       .setOrigin(0.5),
   );

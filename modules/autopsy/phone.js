@@ -3,6 +3,7 @@
  * Énigme « L'autopsie » (rendu téléphone, Alan). Contrat : `render(container, view, send)`.
  */
 import { doc, h, mount } from '../kit/dom.js';
+import { crossOff } from '../kit/notes.js';
 
 const DRAPES = [1, 2, 3, 4, 5];
 
@@ -111,6 +112,9 @@ function witnessUi(view) {
           view.traits.map((/** @type {string} */ t) => h('li', {}, t)),
         ),
       ),
+    view.step === 1 &&
+      view.traits.length > 0 &&
+      crossOff(`autopsy:${view.traits.join('|')}`, 'Draps écartés', DRAPES.map(String)),
     view.reference &&
       doc(
         'Planche des armes',
