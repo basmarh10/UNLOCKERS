@@ -6,14 +6,14 @@
  */
 import { prepareLayer } from '../kit/assets.js';
 
-const C = Object.freeze({ holo: 0xf2a541, base: 0x5c4a36, red: 0xe2582f });
+const C = Object.freeze({ holo: 0x5fd4e6, base: 0x3a4652, red: 0xe2582f });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__hologramsLayer';
 /** Pied des hologrammes : sur l'estrade du décor. */
-const BASE_Y = 380;
+const BASE_Y = 395;
 
-/** Décor : la galerie des fondateurs, un ancien passage couvert avec une estrade. */
+/** Décor : la galerie des fondateurs, une rotonde sous coupole de verre avec une estrade. */
 const IMAGES = Object.freeze({
   'holograms-bg': new URL('./assets/background.webp', import.meta.url).href,
   'holograms-figure': new URL('./assets/hologram.webp', import.meta.url).href,
@@ -32,8 +32,8 @@ export function render(scene, view) {
       .text(480, 122, 'LES FONDATEURS DE L’AGENCE  ·  QUI EST LE CARTOGRAPHE ?', {
         fontFamily: FONT_DISPLAY,
         fontSize: '18px',
-        color: '#f2c46b',
-        backgroundColor: 'rgba(20,17,14,0.85)',
+        color: '#8fe6f2',
+        backgroundColor: 'rgba(12,16,20,0.85)',
         padding: { x: 10, y: 3 },
       })
       .setOrigin(0.5),
@@ -47,7 +47,7 @@ export function render(scene, view) {
     if (scene.textures.exists('holograms-figure')) {
       // Hologramme dessiné (fond noir lumineux) : mode additif, le noir disparaît.
       const img = scene.add.image(0, BASE_Y, 'holograms-figure').setOrigin(0.5, 1);
-      img.setScale(215 / img.height).setBlendMode('ADD');
+      img.setScale(205 / img.height).setBlendMode('ADD');
       if (caught) img.setTint(0xff7a4a);
       figure.add(img);
     } else {
@@ -77,9 +77,9 @@ export function render(scene, view) {
         .text(x, BASE_Y + 16, `${f.number}. ${f.name}`, {
           fontFamily: FONT_BODY,
           fontSize: '14px',
-          color: caught ? '#ff9a6b' : '#f6e6c4',
+          color: caught ? '#ff9a6b' : '#e6eef4',
           fontStyle: 'bold',
-          backgroundColor: 'rgba(20,17,14,0.9)',
+          backgroundColor: 'rgba(12,16,20,0.9)',
           padding: { x: 6, y: 2 },
         })
         .setOrigin(0.5),
@@ -89,8 +89,8 @@ export function render(scene, view) {
         .text(x, BASE_Y + 34, f.lines.join('\n'), {
           fontFamily: FONT_BODY,
           fontSize: '11px',
-          color: '#d9c6a3',
-          backgroundColor: 'rgba(20,17,14,0.85)',
+          color: '#c8d4de',
+          backgroundColor: 'rgba(12,16,20,0.85)',
           padding: { x: 6, y: 3 },
           align: 'center',
           lineSpacing: 3,
@@ -110,8 +110,8 @@ export function render(scene, view) {
         {
           fontFamily: FONT_BODY,
           fontSize: '15px',
-          color: '#f6e6c4',
-          backgroundColor: 'rgba(20,17,14,0.85)',
+          color: '#e6eef4',
+          backgroundColor: 'rgba(12,16,20,0.85)',
           padding: { x: 8, y: 2 },
         },
       )

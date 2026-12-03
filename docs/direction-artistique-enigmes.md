@@ -18,9 +18,9 @@ Inspiré des jeux narratifs « polar en bande dessinée » : on reprend les code
 |---|---|---|---|
 | Shanghai 1941 | vert jade, vert sombre | laiton, jaune ambré, rouge lanterne | bleu-vert très sombre |
 | Florence 1503 | ocre, terre de Sienne, terre cuite | or de bougie | indigo profond |
-| Néo-Paris 2087 | pierre haussmannienne crème et ocre, zinc gris-bleu des toits, ciel couvert laiteux | rouille et rouge brique des passerelles, lumières ambrées, une seule touche néon discrète (orange ou cyan pâle) | gris acier, brun sombre |
+| Néo-Paris 2087 | gris-bleu froid de la brume et de l'acier, pierre haussmannienne dans l'ombre | lumières jaune sodium, petites touches de rouge et de cyan (écrans, hologrammes) | acier sombre, nuit pluvieuse |
 
-Néo-Paris évite le cliché « tout fluo violet et bleu » : c'est le vieux Paris (façades haussmanniennes, toits de zinc, bouches de métro) sur lequel la ville du futur s'est greffée (tours blanches, passerelles rouillées, câbles, écrans). Ville vivante, pluie et pavés mouillés le soir, lumière de jour grise le reste du temps.
+**Exception pour Néo-Paris : pas de bande dessinée, du concept art peint.** Rendu réaliste et pictural (coups de pinceau visibles, brume, pluie, reflets sur sol mouillé, perspective de cinéma), sans contours à l'encre. Le vieux Paris (pierre de taille, balcons en fer forgé, toits de zinc, verrières) est écrasé par des mégastructures de verre et d'acier qui se perdent dans la brume. Pas de violet ni de rose, pas de néon partout : la ville est humide et éclairée par endroits. On s'inspire de l'ambiance des jeux de science-fiction parisiens, sans reprendre leurs décors, logos ou personnages. Script : `gen-paint.sh` (voir `docs/prompts-images.md`).
 
 ## Modèle de prompt
 

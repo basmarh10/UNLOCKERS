@@ -7,9 +7,9 @@
 import { comicCaption, prepareLayer } from '../kit/assets.js';
 
 const C = Object.freeze({
-  floor: 0x1d1915,
-  line: 0x5c4a36,
-  neon: 0xf2a541,
+  floor: 0x14181c,
+  line: 0x3a4652,
+  neon: 0x5fd4e6,
   exit: 0x9fd88a,
   drone: 0xe2582f,
 });
@@ -34,9 +34,9 @@ const MESSAGES = {
 export function render(scene, view) {
   const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'drones-bg');
 
-  const cell = Math.floor(240 / view.size);
+  const cell = Math.floor(230 / view.size);
   const ox = 480 - (cell * view.size) / 2;
-  const oy = 172;
+  const oy = 140;
   const center = (/** @type {{ x: number, y: number }} */ c) => ({
     x: ox + c.x * cell + cell / 2,
     y: oy + c.y * cell + cell / 2,
@@ -57,7 +57,7 @@ export function render(scene, view) {
     g.lineBetween(ox, oy + i * cell, ox + cell * view.size, oy + i * cell);
   }
   for (let i = 0; i < view.size; i += 1) {
-    const style = { fontFamily: FONT_BODY, fontSize: '13px', color: '#c9b28f' };
+    const style = { fontFamily: FONT_BODY, fontSize: '13px', color: '#a9b8c6' };
     layer.add(
       scene.add
         .text(ox + i * cell + cell / 2, oy - 28, String.fromCharCode(65 + i), style)
