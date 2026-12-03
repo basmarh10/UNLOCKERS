@@ -2,15 +2,15 @@
 
 > Proposition d'Alan pour les visuels de SES énigmes (`modules/<id>/assets/`). Le style général de l'écran commun (scènes, interface, transitions) reste celui de Sara : ce guide lui est proposé pour qu'on reste cohérents, pas imposé.
 
-## Le style : bande dessinée noire
+## Le style : concept art peint (toutes les époques)
 
-Inspiré des jeux narratifs « polar en bande dessinée » : on reprend les codes du genre, sans copier aucun jeu existant (ni ses personnages, ni ses décors).
+Depuis le 03/12/2026, les trois époques sont dans le même registre : du **concept art de jeu vidéo narratif, réaliste et peint**, comme Néo-Paris. On ne fait plus de bande dessinée. On reprend l'ambiance du genre sans copier aucun jeu existant (ni ses personnages, ni ses décors, ni ses logos).
 
-- Illustration de bande dessinée, **cel-shading** : aplats de couleur, ombres franches aux bords nets.
-- **Contours épais à l'encre noire.**
-- Éclairage **dramatique** et contrasté (une source chaude, le reste dans l'ombre).
-- **Palette limitée** par époque (ci-dessous), légère texture de grain.
-- Ambiance **polar nocturne**, jamais gore ni « fun » sur les sujets graves (Unité 1644, assassinats).
+- Rendu **réaliste et pictural** : coups de pinceau visibles, aucun contour à l'encre.
+- Lumière de cinéma : une source chaude (lampe, bougie, réverbère), brume, reflets sur les sols mouillés.
+- **Palette par époque** (ci-dessous) : c'est elle qui distingue les époques, pas le style.
+- Ambiance **nocturne et grave**, jamais gore ni « fun » sur les sujets graves (Unité 1644, assassinats).
+- Les objets (flacons, roues, pots, draps) sont détourés sur fond transparent, dans le même rendu peint.
 
 ## Palettes par époque
 
@@ -20,17 +20,17 @@ Inspiré des jeux narratifs « polar en bande dessinée » : on reprend les code
 | Florence 1503 | ocre, terre de Sienne, terre cuite | or de bougie | indigo profond |
 | Néo-Paris 2087 | gris-bleu froid de la brume et de l'acier, pierre haussmannienne dans l'ombre | lumières jaune sodium, petites touches de rouge et de cyan (écrans, hologrammes) | acier sombre, nuit pluvieuse |
 
-**Exception pour Néo-Paris : pas de bande dessinée, du concept art peint.** Rendu réaliste et pictural (coups de pinceau visibles, brume, pluie, reflets sur sol mouillé, perspective de cinéma), sans contours à l'encre. Le vieux Paris (pierre de taille, balcons en fer forgé, toits de zinc, verrières) est écrasé par des mégastructures de verre et d'acier qui se perdent dans la brume. Pas de violet ni de rose, pas de néon partout : la ville est humide et éclairée par endroits. On s'inspire de l'ambiance des jeux de science-fiction parisiens, sans reprendre leurs décors, logos ou personnages. Script : `gen-paint.sh` (voir `docs/prompts-images.md`).
+**Néo-Paris** : le vieux Paris (pierre de taille, balcons en fer forgé, toits de zinc, verrières, la tour Eiffel au loin) écrasé par des mégastructures de verre et d'acier dans la brume. Pas de violet ni de rose, pas de néon partout. **Shanghai** : le Bund et la Concession sous la pluie, laiton, jade, lanternes rouges. **Florence** : ateliers à la bougie, enduit et bois, le Duomo au loin. Script : `gen-paint.sh` (voir `docs/prompts-images.md`), avec une image de référence de l'époque en pièce jointe.
 
 ## Modèle de prompt
 
 Toujours dans cet ordre, en reprenant les blocs mot pour mot :
 
-1. **Style** : « Illustration de bande dessinée noire pour jeu vidéo narratif, rendu cel-shading avec aplats de couleur et ombres franches aux bords nets, épais contours à l'encre noire, éclairage dramatique très contrasté, palette limitée, légère texture de grain, ambiance polar nocturne. »
+1. **Style** : celui de `docs/outils/gen-paint.sh` (peinture numérique de concept art pour jeu vidéo narratif, rendu réaliste et pictural, coups de pinceau visibles, brume, halos de lumière, reflets, perspective de cinéma, pas de contours à l'encre ni de bande dessinée). Pour Shanghai et Florence, remplacer « science-fiction » par l'époque.
 2. **Palette** de l'époque (tableau ci-dessus).
 3. **Sujet** : ce qu'on dessine.
 4. **Contraintes** : décor = format 16:9 avec la zone de jeu laissée vide ; objet = fond transparent, objet unique centré, pas d'ombre portée sur le fond ; jamais de texte latin ni de logo.
-5. **Référence** : on joint l'image de référence de l'époque (`-i` avec Codex) pour garder le même trait.
+5. **Référence** : on joint l'image de référence de l'époque (`-i` avec Codex) pour garder le même rendu et la même lumière.
 
 ## Méthode (reprise des skills d'assets pour Claude Code)
 

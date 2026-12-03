@@ -154,6 +154,7 @@ export default {
       paths: { A: [...state.paths.A], B: [...state.paths.B] },
       solved: state.solved,
       engaged: state.solved ? state.solution : null,
+      axle: state.solved ? state.axle : null,
     };
   },
 
