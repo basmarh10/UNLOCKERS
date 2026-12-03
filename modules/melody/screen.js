@@ -6,14 +6,14 @@
  */
 import { comicCaption, prepareLayer } from '../kit/assets.js';
 
-const C = Object.freeze({ wall: 0x1d1915, neon: 0xf2a541, ok: 0x9fd88a });
+const C = Object.freeze({ wall: 0x14181c, neon: 0x5fd4e6, ok: 0x9fd88a });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__melodyLayer';
 /** Grille du haut-parleur dans l'image de la porte (coordonnées écran 960 × 540). */
-const GRILLE = Object.freeze({ x: 322, y: 228, w: 320, h: 98 });
+const GRILLE = Object.freeze({ x: 345, y: 232, w: 268, h: 54 });
 
-/** Décor : la salle des coffres d'une ancienne banque, porte ronde avec une grille de haut-parleur. */
+/** Décor : la salle des coffres d'une ancienne banque, porte ronde en acier avec une grille de haut-parleur. */
 const IMAGES = Object.freeze({
   'melody-bg': new URL('./assets/background.webp', import.meta.url).href,
 });
@@ -39,8 +39,8 @@ export function render(scene, view) {
       .text(480, GRILLE.y - 22, 'SERRURE VOCALE', {
         fontFamily: FONT_DISPLAY,
         fontSize: '18px',
-        color: '#f2c46b',
-        backgroundColor: 'rgba(20,17,14,0.85)',
+        color: '#8fe6f2',
+        backgroundColor: 'rgba(12,16,20,0.85)',
         padding: { x: 8, y: 2 },
       })
       .setOrigin(0.5),
@@ -52,7 +52,7 @@ export function render(scene, view) {
   const mid = GRILLE.y + GRILLE.h / 2;
   for (let i = 0; i < bars; i += 1) {
     const x = GRILLE.x + 12 + i * step;
-    const bar = scene.add.rectangle(x, mid, 7, 18, color, 0.9);
+    const bar = scene.add.rectangle(x, mid, 6, 11, color, 0.9);
     layer.add(bar);
     if (!view.solved && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       scene.tweens.add({
@@ -69,7 +69,7 @@ export function render(scene, view) {
   // Une pastille par note attendue, sous la grille
   const dotsY = GRILLE.y + GRILLE.h + 34;
   const dotsW = (view.total - 1) * 30;
-  g.fillStyle(0x14110e, 0.85).fillRoundedRect(480 - dotsW / 2 - 24, dotsY - 18, dotsW + 48, 36, 8);
+  g.fillStyle(0x0c1014, 0.85).fillRoundedRect(480 - dotsW / 2 - 24, dotsY - 18, dotsW + 48, 36, 8);
   for (let i = 0; i < view.total; i += 1) {
     g.lineStyle(2, color, 1).strokeCircle(480 - dotsW / 2 + i * 30, dotsY, 9);
   }
@@ -78,8 +78,8 @@ export function render(scene, view) {
       .text(480, dotsY + 30, `${view.total} notes`, {
         fontFamily: FONT_BODY,
         fontSize: '14px',
-        color: '#f6e6c4',
-        backgroundColor: 'rgba(20,17,14,0.85)',
+        color: '#e6eef4',
+        backgroundColor: 'rgba(12,16,20,0.85)',
         padding: { x: 6, y: 1 },
       })
       .setOrigin(0.5),
