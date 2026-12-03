@@ -1,208 +1,318 @@
 // @ts-check
 /**
- * Énigme « Les pigments » (Florence 1503, Alan). Fiche : docs/enigmes-epoques.md.
- *
- * Une fresque est inachevée : l'écran montre la couleur qui manque et des pots fermés,
- * étiquetés en italien. Le carnet de recettes dit quelle couleur donne chaque pigment
- * (en italien), le lexique traduit les couleurs, et à partir de 3 joueurs une règle
- * d'atelier interdit un mélange (l'orpiment, un poison, jamais avec le blanc de plomb).
- * Les mélanges suivent l'intuition : bleu + jaune = vert, rouge + blanc = rose…
- *
- * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
+ * Les pigments, version 3 « À plusieurs mains ». Fiche : docs/modules/pigments.md.
+ * Les recettes, la cible et la validation sont calculées sur le serveur.
  */
-import { controllerAt, distribute } from '../kit/pieces.js';
+import { distribute } from '../kit/pieces.js';
 import { pick, shuffle } from '../kit/rng.js';
 
 /**
  * @typedef {import('@unlockers/shared/types.js').Slot} Slot
+ * @typedef {readonly [number, number, number]} RGB
+ * @typedef {keyof typeof PIGMENTS} Pigment
+ * @typedef {Partial<Record<Pigment, number>>} Amounts
+ * @typedef {{ pigment: Pigment, color: string }} JarColor
+ * @typedef {JarColor & { amount: number }} JarView
+ * @typedef {{ it: string, fr: string }} Translation
+ * @typedef {{ name: string, text: string }} RecipeEntry
+ * @typedef {{ type: 'master', name: string, target: string, mix: string | null, proximity: string }
+ * | { type: 'recipes', entries: RecipeEntry[] }
+ * | { type: 'lexicon', entries: Translation[], rule?: string }
+ * | { type: 'rule', text: string }} Piece
+ * @typedef {{ jars: JarView[], pieces: Piece[], solved: boolean }} PhoneView
+ * @typedef {{ target: string, mix: string | null, holding: JarColor[], solved: boolean }} ScreenView
+ */
+
+/**
  * @typedef {object} PigmentsState
- * @property {string} target          id de la couleur à obtenir
- * @property {string[]} jars          pigments disponibles (pots), dans l'ordre affiché
- * @property {string[]} solution      pigments à mélanger (ensemble exact)
- * @property {boolean} useRule        règle de l'orpiment active (3 joueurs et plus)
- * @property {number} operatorIndex
- * @property {Slot} operator
+ * @property {keyof typeof RECIPES} target
+ * @property {Pigment[]} jars  ordre de distribution des pots
+ * @property {Slot[]} slots
+ * @property {Amounts} amounts  quantités versées en dixièmes de part
+ * @property {Partial<Record<Pigment, Slot>>} holding
  * @property {boolean} solved
  */
 
-/** Pigments de l'atelier : nom italien et couleur de base (id). */
 export const PIGMENTS = Object.freeze({
-  lapislazzuli: { color: 'azzurro' },
-  orpimento: { color: 'giallo' },
-  giallolino: { color: 'giallo' },
-  cinabro: { color: 'rosso' },
-  biacca: { color: 'bianco' },
-  'nero di vite': { color: 'nero' },
+  lapislazzuli: /** @type {RGB} */ ([36, 82, 150]),
+  giallolino: /** @type {RGB} */ ([226, 208, 100]),
+  orpimento: /** @type {RGB} */ ([236, 158, 40]),
+  cinabro: /** @type {RGB} */ ([174, 53, 47]),
+  biacca: /** @type {RGB} */ ([238, 232, 218]),
+  'nero di vite': /** @type {RGB} */ ([34, 30, 32]),
 });
 
-/** Couleurs de base : italien → français (lexique). */
-export const BASE_COLORS = Object.freeze({
-  azzurro: { fr: 'bleu', css: '#2f5fa8' },
-  giallo: { fr: 'jaune', css: '#e2b43c' },
-  rosso: { fr: 'rouge', css: '#b3362b' },
-  bianco: { fr: 'blanc', css: '#f1ece0' },
-  nero: { fr: 'noir', css: '#1d1b19' },
-});
+const JARS = /** @type {Pigment[]} */ (Object.keys(PIGMENTS));
 
-/** Couleurs cibles et leurs composantes (couleurs de base). */
-export const TARGETS = Object.freeze({
-  verde: { fr: 'vert', css: '#3f8a4c', parts: ['azzurro', 'giallo'] },
-  arancione: { fr: 'orange', css: '#df7a2a', parts: ['rosso', 'giallo'] },
-  viola: { fr: 'violet', css: '#6b3f8f', parts: ['rosso', 'azzurro'] },
-  rosa: { fr: 'rose', css: '#e59aa3', parts: ['rosso', 'bianco'] },
-  grigio: { fr: 'gris', css: '#8a8a86', parts: ['nero', 'bianco'] },
-  celeste: { fr: 'bleu ciel', css: '#8fb8e0', parts: ['azzurro', 'bianco'] },
-  'verde chiaro': { fr: 'vert clair', css: '#9ccf8a', parts: ['azzurro', 'giallo', 'bianco'] },
-  lilla: { fr: 'lilas', css: '#c3a3d9', parts: ['rosso', 'azzurro', 'bianco'] },
-  crema: { fr: 'crème', css: '#f0dca0', parts: ['giallo', 'bianco'] },
+const RECIPES = Object.freeze({
+  'verde salvia': { lapislazzuli: 2, giallolino: 2, biacca: 2 },
+  'rosa antico': { cinabro: 1, biacca: 2 },
+  violetto: { lapislazzuli: 2, cinabro: 1 },
+  'ocra chiara': { giallolino: 3, biacca: 2, cinabro: 1 },
+  'grigio perla': { biacca: 3, 'nero di vite': 1 },
+  'azzurro cielo': { lapislazzuli: 2, biacca: 3 },
+  arancio: { orpimento: 2, cinabro: 1 },
+  'terra bruciata': { orpimento: 2, cinabro: 1, 'nero di vite': 1 },
 });
-
-const TWO_PART = ['verde', 'arancione', 'viola', 'rosa', 'grigio', 'celeste'];
-const THREE_PART = ['verde chiaro', 'lilla'];
+const NAMES = /** @type {(keyof typeof RECIPES)[]} */ (Object.keys(RECIPES));
+const PARTS = ['una parte', 'due parti', 'tre parti'];
+const PIECES = /** @type {const} */ (['master', 'recipes', 'lexicon', 'rule']);
+const LEXICON = [
+  { it: 'una · due · tre', fr: 'une · deux · trois' },
+  { it: 'parte · parti · di', fr: 'part · parts · de' },
+  { it: 'azzurro (lapislazzuli)', fr: 'bleu' },
+  { it: 'giallo (giallolino, orpimento)', fr: 'jaune' },
+  { it: 'rosso (cinabro)', fr: 'rouge' },
+  { it: 'bianco (biacca)', fr: 'blanc' },
+  { it: 'nero (nero di vite)', fr: 'noir' },
+];
+const RULE =
+  'Le carnet dit seulement « giallo ». Le jaune de l’atelier est l’orpimento, plus vif. Mais l’orpimento est un poison pour la biacca : si la recette demande du bianco, prenez le giallolino, et jamais une goutte des deux ensemble.';
+/** Les deux jaunes s'écrivent « giallo » dans le carnet : la règle dit lequel prendre. */
+const YELLOWS = new Set(['giallolino', 'orpimento']);
+const COLOR_THRESHOLD = 12;
+const RATIO_TOLERANCE_PERCENT = 15;
+const TENTHS_PER_PART = 10;
+const POUR_PER_TICK = 3;
+const CANDLELIGHT = /** @type {RGB} */ ([241, 147, 59]);
 
 /**
- * Règle de l'orpiment : il ne doit jamais toucher la biacca.
- * @param {readonly string[]} jars
+ * Moyenne pondérée des composantes RVB. Un godet vide n'a pas de couleur.
+ * @param {Amounts} amounts
+ * @returns {RGB | null}
  */
-export function breaksRule(jars) {
-  return jars.includes('orpimento') && jars.includes('biacca');
+export function mixColor(amounts) {
+  let total = 0;
+  let red = 0;
+  let green = 0;
+  let blue = 0;
+  for (const pigment of JARS) {
+    const amount = amounts[pigment] ?? 0;
+    const [r, g, b] = PIGMENTS[pigment];
+    total += amount;
+    red += r * amount;
+    green += g * amount;
+    blue += b * amount;
+  }
+  return total > 0 ? [red / total, green / total, blue / total] : null;
 }
 
 /**
- * @param {PigmentsState} state
- * @param {readonly Slot[]} slots
- * @returns {Slot}
+ * Distance euclidienne entre deux couleurs dans l'espace RVB.
+ * @param {RGB} a
+ * @param {RGB} b
  */
-export function operatorOf(state, slots) {
-  return slots.includes(state.operator)
-    ? state.operator
-    : /** @type {Slot} */ (controllerAt(slots, state.operatorIndex));
+export function distance(a, b) {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
+
+/** @param {RGB} rgb */
+const cssColor = (rgb) =>
+  '#' + rgb.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('');
+
+/** @param {Pigment} pigment */
+const jarColor = (pigment) => ({ pigment, color: cssColor(PIGMENTS[pigment]) });
+
+/** @param {Amounts} amounts */
+const totalOf = (amounts) => Object.values(amounts).reduce((sum, amount) => sum + amount, 0);
+
+/** @param {Amounts} recipe */
+const describeRecipe = (recipe) =>
+  Object.entries(recipe)
+    .map(
+      ([pigment, parts]) => `${PARTS[parts - 1]} di ${YELLOWS.has(pigment) ? 'giallo' : pigment}`,
+    )
+    .join(', ');
 
 /** @param {PigmentsState} state */
-function pieceOrder(state, n) {
-  // recettes et lexique sur deux téléphones différents ; à 4 joueurs et plus, le carnet
-  // de recettes est déchiré en deux moitiés confiées à deux joueurs
-  if (n >= 4) return ['recipesA', 'lexicon', 'recipesB', 'rule'];
-  return state.useRule ? ['recipes', 'lexicon', 'rule'] : ['recipes', 'lexicon'];
+const targetColor = (state) => /** @type {RGB} */ (mixColor(RECIPES[state.target]));
+
+/**
+ * Compare la part de chaque pigment dans le total, quelle que soit la quantité préparée.
+ * Les pigments absents de la recette ont une proportion attendue de zéro.
+ * @param {Amounts} amounts
+ * @param {Amounts} recipe
+ */
+function matchesProportions(amounts, recipe) {
+  const total = totalOf(amounts);
+  const parts = totalOf(recipe);
+  // Les produits croisés préservent la borne exacte de 15 % avec des quantités entières.
+  return JARS.every((pigment) => {
+    const expected = (recipe[pigment] ?? 0) * total;
+    const actual = (amounts[pigment] ?? 0) * parts;
+    return Math.abs(actual - expected) * 100 <= expected * RATIO_TOLERANCE_PERCENT;
+  });
 }
 
 /**
- * Le mélange donne-t-il la bonne couleur ? On compare les couleurs de base, pas les pots :
- * les deux jaunes se valent, sauf quand la règle de l'orpiment l'interdit.
  * @param {PigmentsState} state
- * @param {readonly string[]} jars
+ * @param {(typeof PIECES)[number]} type
+ * @param {number} players
+ * @returns {Piece}
  */
-export function mixMatches(state, jars) {
-  const want = [...TARGETS[state.target].parts].sort();
-  const got = jars.map((j) => PIGMENTS[j].color).sort();
-  return (
-    want.length === got.length &&
-    want.every((c, i) => c === got[i]) &&
-    !(state.useRule && breaksRule(jars))
+function pieceContent(state, type, players) {
+  switch (type) {
+    case 'master': {
+      const target = targetColor(state);
+      const mix = mixColor(state.amounts);
+      const gap = mix ? distance(mix, target) : Infinity;
+      return {
+        type,
+        name: state.target,
+        target: cssColor(target),
+        mix: mix ? cssColor(mix) : null,
+        proximity: gap < COLOR_THRESHOLD ? 'Très proche' : gap < 35 ? 'Proche' : 'Loin',
+      };
+    }
+    case 'recipes':
+      return {
+        type,
+        entries: NAMES.map((name) => ({ name, text: describeRecipe(RECIPES[name]) })),
+      };
+    case 'lexicon':
+      return players < 4 ? { type, entries: LEXICON, rule: RULE } : { type, entries: LEXICON };
+    case 'rule':
+      return { type, text: RULE };
+  }
+}
+
+/**
+ * @param {PigmentsState} state
+ * @param {Slot[]} slots
+ */
+function heldJars(state, slots) {
+  return state.jars.filter(
+    (pigment, index) =>
+      state.holding[pigment] && state.holding[pigment] === slots[index % slots.length],
   );
 }
 
-/** @type {import('@unlockers/shared/types.js').ModuleDefinition<PigmentsState>} */
+/**
+ * @type {import('@unlockers/shared/types.js').ModuleDefinition<PigmentsState> & {
+ *   viewFor: (state: PigmentsState, slot: Slot, slots: Slot[]) => PhoneView,
+ *   screenView: (state: PigmentsState) => ScreenView
+ * }}
+ */
 export default {
   setup({ slots, rng }) {
-    const n = slots.length;
-    const useRule = n >= 3;
-    // À 3 joueurs et plus, on vise de préférence une couleur avec du blanc et du jaune :
-    // la règle de l'orpiment oblige alors à prendre le giallolino.
-    const pool = n >= 4 ? THREE_PART : n === 3 ? ['crema', 'verde chiaro', ...TWO_PART] : TWO_PART;
-    const target = pick(rng, pool);
-    const parts = TARGETS[target].parts;
-    const solution = parts.map((color) => {
-      const candidates = Object.keys(PIGMENTS).filter((p) => PIGMENTS[p].color === color);
-      if (color !== 'giallo') return candidates[0];
-      // Deux jaunes : l'orpiment est interdit avec la biacca quand la règle s'applique.
-      if (useRule && parts.includes('bianco')) return 'giallolino';
-      return useRule ? pick(rng, candidates) : 'orpimento';
-    });
-    const jars = shuffle(
-      rng,
-      useRule ? Object.keys(PIGMENTS) : Object.keys(PIGMENTS).filter((p) => p !== 'giallolino'),
-    );
-    const operatorIndex = n <= 2 ? 1 : n - 1;
     return {
-      target,
-      jars,
-      solution,
-      useRule,
-      operatorIndex,
-      operator: /** @type {Slot} */ (controllerAt(slots, operatorIndex)),
+      target: pick(rng, NAMES),
+      jars: shuffle(rng, JARS),
+      slots: [...slots],
+      amounts: {},
+      holding: {},
       solved: false,
     };
   },
 
   viewFor(state, slot, slots) {
-    const operator = operatorOf(state, slots);
-    const mine = distribute(pieceOrder(state, slots.length), slots)[slot] ?? [];
-    /** @type {any} */
-    const view = { operator, count: TARGETS[state.target].parts.length };
-    const half = Math.ceil(state.jars.length / 2);
-    const recipeJars = state.jars.filter(
-      (_, i) =>
-        mine.includes('recipes') ||
-        (mine.includes('recipesA') && i < half) ||
-        (mine.includes('recipesB') && i >= half),
-    );
-    if (recipeJars.length > 0) {
-      view.recipes = recipeJars.map((p) => ({ pigment: p, color: PIGMENTS[p].color }));
-      if (!mine.includes('recipes') && recipeJars.length < state.jars.length) view.torn = true;
-    }
-    if (mine.includes('lexicon')) {
-      view.lexicon = Object.entries(BASE_COLORS).map(([it, c]) => ({ it, fr: c.fr }));
-    }
-    if (mine.includes('rule')) view.rule = true;
-    if (slot === operator) view.jars = [...state.jars];
-    return view;
-  },
-
-  screenView(state) {
+    const pieces = distribute(slots.length >= 4 ? PIECES : PIECES.slice(0, 3), slots);
+    const jars = distribute(state.jars, slots);
     return {
-      target: TARGETS[state.target].css,
-      jars: [...state.jars],
-      count: TARGETS[state.target].parts.length,
+      jars: (jars[slot] ?? []).map((pigment) => ({
+        ...jarColor(pigment),
+        amount: state.amounts[pigment] ?? 0,
+      })),
+      pieces: (pieces[slot] ?? []).map((type) => pieceContent(state, type, slots.length)),
       solved: state.solved,
     };
   },
 
-  /**
-   * `{ type: 'mix', jars: string[] }` par l'opérateur : le mélange doit être exactement
-   * la bonne combinaison (et respecter la règle de l'orpiment).
-   * @param {PigmentsState} state
-   * @param {Slot} slot
-   * @param {unknown} action
-   * @param {Slot[]} [slots]
-   */
-  handleAction(state, slot, action, slots) {
-    const operator = slots ? operatorOf(state, slots) : state.operator;
-    if (slot !== operator) throw new Error('Seul le peintre mélange');
-    const a = /** @type {{ type?: unknown, jars?: unknown }} */ (action ?? {});
-    if (a.type !== 'mix' || !Array.isArray(a.jars)) throw new Error('Action inconnue');
-    const jars = [...new Set(a.jars.map(String))];
-    if (jars.length < 2 || jars.some((j) => !state.jars.includes(j))) {
-      throw new Error('Mélange invalide');
+  screenView(state) {
+    const target = targetColor(state);
+    const candlelit = /** @type {RGB} */ (
+      target.map((value, i) => value * 0.7 + CANDLELIGHT[i] * 0.3)
+    );
+    const mix = mixColor(state.amounts);
+    return {
+      target: cssColor(state.solved ? target : candlelit),
+      mix: mix ? cssColor(mix) : null,
+      holding: heldJars(state, state.slots).map(jarColor),
+      solved: state.solved,
+    };
+  },
+
+  handleAction(state, slot, action, slots = state.slots) {
+    if (state.solved) throw new Error('La fresque est déjà achevée');
+    const a = /** @type {{ type?: unknown, pigment?: unknown, on?: unknown } | null} */ (action);
+    switch (a?.type) {
+      case 'drop':
+      case 'pour': {
+        const pigment = state.jars.find((jar) => jar === a.pigment);
+        const owned = pigment && slots[state.jars.indexOf(pigment) % slots.length] === slot;
+        if (!owned) throw new Error('Ce pot ne vous appartient pas');
+        if (a.type === 'drop') {
+          const amount = (state.amounts[pigment] ?? 0) + 1;
+          return {
+            result: 'ok',
+            state: { ...state, amounts: { ...state.amounts, [pigment]: amount } },
+          };
+        }
+        if (typeof a.on !== 'boolean') throw new Error('Le versement exige un booléen');
+        const holding = { ...state.holding };
+        if (a.on) holding[pigment] = slot;
+        else delete holding[pigment];
+        return { result: 'ok', state: { ...state, holding } };
+      }
+      case 'empty':
+      case 'apply': {
+        if (slot !== slots[0]) throw new Error('Seul le maître d’atelier peut agir sur le godet');
+        const emptied = { ...state, amounts: {}, holding: {} };
+        if (a.type === 'empty') return { result: 'ok', state: emptied };
+
+        const mix = mixColor(state.amounts);
+        const forbidden = (state.amounts.orpimento ?? 0) > 0 && (state.amounts.biacca ?? 0) > 0;
+        const solved =
+          mix &&
+          !forbidden &&
+          distance(mix, targetColor(state)) < COLOR_THRESHOLD &&
+          matchesProportions(state.amounts, RECIPES[state.target]);
+        return solved
+          ? { result: 'solved', state: { ...state, holding: {}, solved: true } }
+          : { result: 'error', state: emptied };
+      }
+      default:
+        throw new Error('Action inconnue');
     }
-    return mixMatches(state, jars)
-      ? { result: 'solved', state: { ...state, solved: true } }
-      : { result: 'error', state };
+  },
+
+  tick(state, slots) {
+    if (state.solved) return null;
+    const pouring = heldJars(state, slots);
+    if (!pouring.length) return null;
+    const amounts = { ...state.amounts };
+    for (const pigment of pouring) amounts[pigment] = (amounts[pigment] ?? 0) + POUR_PER_TICK;
+    return { result: 'ok', state: { ...state, amounts } };
+  },
+
+  redistribute(state, slots) {
+    return { ...state, slots: [...slots], holding: {} };
   },
 };
 
 /**
- * Aide au debug (bac à sable uniquement).
+ * Aide au bac à sable.
  * @type {{ solution: (state: PigmentsState) => string, solve: (state: PigmentsState, slots: Slot[]) => [Slot, unknown][] }}
  */
 export const debug = {
   solution(state) {
-    const t = TARGETS[state.target];
-    const rule = state.useRule ? ' (règle : orpiment jamais avec biacca)' : '';
-    return `Couleur cible : ${state.target} = ${t.fr}. Mélanger : ${state.solution.join(' + ')}${rule}.`;
+    return `${state.target} · ${describeRecipe(RECIPES[state.target])} · distance RVB < ${COLOR_THRESHOLD} · proportions à ${RATIO_TOLERANCE_PERCENT} % près`;
   },
+
   solve(state, slots) {
-    return [[operatorOf(state, slots), { type: 'mix', jars: [...state.solution] }]];
+    /** @type {[Slot, unknown][]} */
+    const steps = [];
+    if (totalOf(state.amounts) || Object.keys(state.holding).length) {
+      steps.push([slots[0], { type: 'empty' }]);
+    }
+    const recipe = /** @type {Amounts} */ (RECIPES[state.target]);
+    state.jars.forEach((pigment, index) => {
+      const amount = (recipe[pigment] ?? 0) * TENTHS_PER_PART;
+      for (let i = 0; i < amount; i += 1) {
+        steps.push([slots[index % slots.length], { type: 'drop', pigment }]);
+      }
+    });
+    steps.push([slots[0], { type: 'apply' }]);
+    return steps;
   },
 };

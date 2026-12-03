@@ -892,3 +892,112 @@ body {
   padding: 8px 4px;
   font-family: var(--f-body);
 }
+
+/* Pigments : pots à tenir, pastilles du maître et carnet de recettes. */
+.pg-module {
+  display: grid;
+  gap: 12px;
+}
+.pg-jars,
+.pg-swatches,
+.pg-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pg-jar {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.pg-jar:only-child {
+  grid-column: 1 / -1;
+}
+.pg-jar:focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 2px;
+}
+.pg-jar.pg-held {
+  border-color: var(--brass);
+  background: #302718;
+}
+.pg-jar:disabled {
+  cursor: default;
+}
+.pg-jar img {
+  display: block;
+  width: min(100%, 73px);
+  aspect-ratio: 200 / 263;
+  pointer-events: none;
+}
+.pg-jar-label {
+  font-family: var(--f-doc);
+  font-size: 0.87rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.pg-dot {
+  width: 18px;
+  aspect-ratio: 1;
+  border: 1px solid #e8dcc080;
+  border-radius: 50%;
+}
+.pg-amount {
+  font-size: 0.83rem;
+  font-variant-numeric: tabular-nums;
+}
+.pg-master p {
+  margin: 0;
+}
+.pg-swatches > div {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  font-size: 0.84rem;
+}
+.pg-swatch {
+  width: min(100%, 84px);
+  aspect-ratio: 1;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+}
+.pg-swatch.pg-empty {
+  border-style: dashed;
+}
+.pg-proximity {
+  color: var(--paper);
+  text-align: center;
+  font-weight: 600;
+}
+.pg-actions .btn {
+  padding-inline: 5px;
+}
+.pg-recipes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.pg-recipes dt {
+  font-weight: bold;
+}
+.pg-recipes dd {
+  margin: 0 0 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px dotted #2b211850;
+  font-size: 0.84rem;
+}
+.pg-rule {
+  padding-top: 6px;
+  color: #752f25;
+}
