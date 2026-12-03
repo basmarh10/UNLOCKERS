@@ -17,6 +17,8 @@ const PLACES = {
   'neo-paris-2087': 'Laboratoire du Cartographe  ·  Néo-Paris  ·  2087',
 };
 
+import vaultPreview from './vault-preview.js';
+
 /** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
 /** @type {Record<string, any>} */
 const screenFiles = import.meta.glob('../../modules/*/screen.js', { eager: true });
@@ -27,6 +29,8 @@ for (const [path, mod] of Object.entries(screenFiles)) {
   const onResult = mod.onResult ?? mod.default?.onResult;
   if (typeof render === 'function') SCREENS[path.split('/').at(-2) ?? path] = { render, onResult };
 }
+// Le coffre-fort n'a pas encore d'écran (partie de Sara) : aperçu de test en attendant.
+if (!SCREENS.vault) SCREENS.vault = { render: vaultPreview.render };
 /** Titre de l'acte pour les modules du lore (docs/lore.md), sinon le nom du module. */
 const TITLES = { pharmacy: 'ACTE I  ·  LE PATIENT DE LA CHAMBRE 12' };
 /**

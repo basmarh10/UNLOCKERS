@@ -26,12 +26,12 @@ import { pick, shuffle } from '../kit/rng.js';
 
 /** Pièces de la machine volante : nom italien (codex) et français (légende). */
 export const PARTS = Object.freeze({
-  leva: { it: 'leva', fr: 'levier', icon: 'lever' },
-  ruota: { it: 'ruota', fr: 'roue', icon: 'wheel' },
-  corda: { it: 'corda', fr: 'corde', icon: 'rope' },
-  vela: { it: 'vela', fr: 'voile', icon: 'sail' },
-  vite: { it: 'vite', fr: 'vis', icon: 'screw' },
-  ala: { it: 'ala', fr: 'aile', icon: 'wing' },
+  leva: { it: 'leva', fr: 'levier' },
+  ruota: { it: 'ruota', fr: 'roue' },
+  corda: { it: 'corda', fr: 'corde' },
+  vela: { it: 'vela', fr: 'voile' },
+  vite: { it: 'vite', fr: 'vis' },
+  ala: { it: 'ala', fr: 'aile' },
 });
 const ORDINALS = ['Prima', 'poi', 'poi', 'infine'];
 /** Mots outils du lexique, en plus des pièces. */
@@ -122,7 +122,6 @@ export default {
     return {
       parts: state.parts.map((id, i) => ({
         number: i + 1,
-        icon: PARTS[id].icon,
         active: state.sequence.slice(0, state.progress).includes(id),
       })),
       progress: state.progress,

@@ -3,6 +3,7 @@
  * Énigme « Les hologrammes » (rendu téléphone, Alan). Contrat : `render(container, view, send)`.
  */
 import { doc, h, mount } from '../kit/dom.js';
+import { crossOff } from '../kit/notes.js';
 
 /**
  * @param {HTMLElement} container
@@ -22,6 +23,14 @@ export function render(container, view, send) {
         view.memories.map((/** @type {string} */ m) => h('li', {}, m)),
       ),
     ),
+    !view.solved &&
+      crossOff(`holograms:${view.memories.join('|')}`, 'Fondateurs écartés', [
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+      ]),
     view.names
       ? h(
           'section',

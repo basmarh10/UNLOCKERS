@@ -4,14 +4,16 @@
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
  * `view` : `{ total, attempts, solved }`.
  */
-import { prepareLayer } from '../kit/assets.js';
+import { comicCaption, prepareLayer } from '../kit/assets.js';
 
-const C = Object.freeze({ wall: 0x0b1424, neon: 0x4fd1ff, ok: 0x6fe3a1 });
+const C = Object.freeze({ wall: 0x1d1915, neon: 0xf2a541, ok: 0x9fd88a });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__melodyLayer';
+/** Grille du haut-parleur dans l'image de la porte (coordonnées écran 960 × 540). */
+const GRILLE = Object.freeze({ x: 322, y: 228, w: 320, h: 98 });
 
-/** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
+/** Décor : la salle des coffres d'une ancienne banque, porte ronde avec une grille de haut-parleur. */
 const IMAGES = Object.freeze({
   'melody-bg': new URL('./assets/background.webp', import.meta.url).href,
 });
@@ -21,35 +23,41 @@ const IMAGES = Object.freeze({
  * @param {{ total: number, attempts: number, solved: boolean }} view
  */
 export function render(scene, view) {
-  const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'melody-bg');
+  const { layer, ready } = prepareLayer(scene, LAYER, view, IMAGES, render, 'melody-bg');
   const color = view.solved ? C.ok : C.neon;
 
   const g = scene.add.graphics();
   layer.add(g);
-  // Porte blindée
-  g.fillStyle(C.wall, 1).fillRoundedRect(280, 120, 400, 370, 18);
-  g.lineStyle(3, color, 0.8).strokeRoundedRect(280, 120, 400, 370, 18);
-  g.lineStyle(2, color, 0.35).lineBetween(480, 130, 480, 480);
+  if (!ready) {
+    // Porte dessinée (secours, si l'image n'est pas chargée)
+    g.fillStyle(C.wall, 1).fillRoundedRect(280, 120, 400, 370, 18);
+    g.lineStyle(3, color, 0.8).strokeRoundedRect(280, 120, 400, 370, 18);
+    g.fillStyle(0x0b0b0c, 1).fillRect(GRILLE.x, GRILLE.y, GRILLE.w, GRILLE.h);
+  }
   layer.add(
     scene.add
-      .text(480, 150, 'SERRURE VOCALE', {
+      .text(480, GRILLE.y - 22, 'SERRURE VOCALE', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '20px',
-        color: '#4fd1ff',
+        fontSize: '18px',
+        color: '#f2c46b',
+        backgroundColor: 'rgba(20,17,14,0.85)',
+        padding: { x: 8, y: 2 },
       })
       .setOrigin(0.5),
   );
 
-  // Onde qui ondule : une barre par note attendue, plus des barres de décor
+  // Onde qui ondule dans la grille du haut-parleur
   const bars = 24;
+  const step = (GRILLE.w - 24) / (bars - 1);
+  const mid = GRILLE.y + GRILLE.h / 2;
   for (let i = 0; i < bars; i += 1) {
-    const x = 316 + i * 14;
-    const bar = scene.add.rectangle(x, 300, 8, 20, color, 0.85);
+    const x = GRILLE.x + 12 + i * step;
+    const bar = scene.add.rectangle(x, mid, 7, 18, color, 0.9);
     layer.add(bar);
     if (!view.solved && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       scene.tweens.add({
         targets: bar,
-        scaleY: 2 + ((i * 7) % 5),
+        scaleY: 1.5 + ((i * 7) % 5) * 0.6,
         duration: 300 + ((i * 53) % 400),
         yoyo: true,
         repeat: -1,
@@ -58,29 +66,32 @@ export function render(scene, view) {
     }
   }
 
+  // Une pastille par note attendue, sous la grille
+  const dotsY = GRILLE.y + GRILLE.h + 34;
+  const dotsW = (view.total - 1) * 30;
+  g.fillStyle(0x14110e, 0.85).fillRoundedRect(480 - dotsW / 2 - 24, dotsY - 18, dotsW + 48, 36, 8);
   for (let i = 0; i < view.total; i += 1) {
-    g.lineStyle(2, color, 1).strokeCircle(480 - ((view.total - 1) * 36) / 2 + i * 36, 410, 11);
+    g.lineStyle(2, color, 1).strokeCircle(480 - dotsW / 2 + i * 30, dotsY, 9);
   }
   layer.add(
     scene.add
-      .text(480, 446, `${view.total} notes`, {
+      .text(480, dotsY + 30, `${view.total} notes`, {
         fontFamily: FONT_BODY,
         fontSize: '14px',
-        color: '#7fa6c9',
+        color: '#f6e6c4',
+        backgroundColor: 'rgba(20,17,14,0.85)',
+        padding: { x: 6, y: 1 },
       })
       .setOrigin(0.5),
   );
-  layer.add(
-    scene.add
-      .text(
-        480,
-        514,
-        view.solved
-          ? 'Mélodie reconnue : la porte s’ouvre.'
-          : 'Les auditeurs ont la mélodie, le musicien a les pads. Écoutez-vous !',
-        { fontFamily: FONT_BODY, fontSize: '15px', color: '#e4ddcc' },
-      )
-      .setOrigin(0.5),
+  comicCaption(
+    scene,
+    layer,
+    480,
+    506,
+    view.solved
+      ? 'Mélodie reconnue : la porte s’ouvre.'
+      : 'Les auditeurs ont la mélodie, le musicien a les pads. Écoutez-vous !',
   );
   return layer;
 }

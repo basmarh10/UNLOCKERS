@@ -23,8 +23,8 @@ export function render(container, view, send) {
     container,
     view.recipes &&
       doc(
-        'Ricettario · carnet de recettes',
-        'en italien',
+        view.torn ? 'Ricettario · page déchirée' : 'Ricettario · carnet de recettes',
+        view.torn ? 'la moitié du carnet' : 'en italien',
         h(
           'table',
           {},

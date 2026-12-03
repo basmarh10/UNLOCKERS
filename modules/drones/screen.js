@@ -4,20 +4,19 @@
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
  * Les murs ne sont PAS dessinés : ils sont invisibles à l'écran (c'est l'énigme).
  */
-import { prepareLayer } from '../kit/assets.js';
+import { comicCaption, prepareLayer } from '../kit/assets.js';
 
 const C = Object.freeze({
-  floor: 0x0b1424,
-  line: 0x1f3a5c,
-  neon: 0x4fd1ff,
-  exit: 0x6fe3a1,
-  drone: 0xff4f6d,
+  floor: 0x1d1915,
+  line: 0x5c4a36,
+  neon: 0xf2a541,
+  exit: 0x9fd88a,
+  drone: 0xe2582f,
 });
-const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__dronesLayer';
 
-/** Décor commun de Néo-Paris (bande dessinée noire, modules/kit/backgrounds). */
+/** Décor : la salle de sécurité, dans une cave voûtée, avec un grand panneau sombre au centre. */
 const IMAGES = Object.freeze({
   'drones-bg': new URL('./assets/background.webp', import.meta.url).href,
   'drones-drone': new URL('./assets/drone.webp', import.meta.url).href,
@@ -35,9 +34,9 @@ const MESSAGES = {
 export function render(scene, view) {
   const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'drones-bg');
 
-  const cell = Math.floor(330 / view.size);
+  const cell = Math.floor(240 / view.size);
   const ox = 480 - (cell * view.size) / 2;
-  const oy = 160;
+  const oy = 172;
   const center = (/** @type {{ x: number, y: number }} */ c) => ({
     x: ox + c.x * cell + cell / 2,
     y: oy + c.y * cell + cell / 2,
@@ -58,7 +57,7 @@ export function render(scene, view) {
     g.lineBetween(ox, oy + i * cell, ox + cell * view.size, oy + i * cell);
   }
   for (let i = 0; i < view.size; i += 1) {
-    const style = { fontFamily: FONT_BODY, fontSize: '13px', color: '#7fa6c9' };
+    const style = { fontFamily: FONT_BODY, fontSize: '13px', color: '#c9b28f' };
     layer.add(
       scene.add
         .text(ox + i * cell + cell / 2, oy - 28, String.fromCharCode(65 + i), style)
@@ -68,16 +67,6 @@ export function render(scene, view) {
       scene.add.text(ox - 30, oy + i * cell + cell / 2, String(i + 1), style).setOrigin(0.5),
     );
   }
-
-  layer.add(
-    scene.add
-      .text(480, 122, 'LABORATOIRE DU CARTOGRAPHE  ·  NIVEAU −2', {
-        fontFamily: FONT_DISPLAY,
-        fontSize: '18px',
-        color: '#4fd1ff',
-      })
-      .setOrigin(0.5),
-  );
 
   const exit = center(view.exit);
   g.fillStyle(C.exit, 0.25).fillRect(
@@ -123,15 +112,7 @@ export function render(scene, view) {
     : view.flash
       ? MESSAGES[/** @type {keyof typeof MESSAGES} */ (view.flash)]
       : 'Guidez l’agent jusqu’à la sortie verte. Les murs sont invisibles.';
-  layer.add(
-    scene.add
-      .text(480, 514, caption, {
-        fontFamily: FONT_BODY,
-        fontSize: '15px',
-        color: view.flash ? '#ff8c9c' : '#e4ddcc',
-      })
-      .setOrigin(0.5),
-  );
+  comicCaption(scene, layer, 480, 506, caption);
   return layer;
 }
 

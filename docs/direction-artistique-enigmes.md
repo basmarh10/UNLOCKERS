@@ -18,7 +18,9 @@ Inspiré des jeux narratifs « polar en bande dessinée » : on reprend les code
 |---|---|---|---|
 | Shanghai 1941 | vert jade, vert sombre | laiton, jaune ambré, rouge lanterne | bleu-vert très sombre |
 | Florence 1503 | ocre, terre de Sienne, terre cuite | or de bougie | indigo profond |
-| Néo-Paris 2087 | bleu nuit | magenta, violet, cyan néon | presque noir violacé |
+| Néo-Paris 2087 | pierre haussmannienne crème et ocre, zinc gris-bleu des toits, ciel couvert laiteux | rouille et rouge brique des passerelles, lumières ambrées, une seule touche néon discrète (orange ou cyan pâle) | gris acier, brun sombre |
+
+Néo-Paris évite le cliché « tout fluo violet et bleu » : c'est le vieux Paris (façades haussmanniennes, toits de zinc, bouches de métro) sur lequel la ville du futur s'est greffée (tours blanches, passerelles rouillées, câbles, écrans). Ville vivante, pluie et pavés mouillés le soir, lumière de jour grise le reste du temps.
 
 ## Modèle de prompt
 
