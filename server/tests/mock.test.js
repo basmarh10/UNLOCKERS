@@ -4,7 +4,7 @@ import request from 'supertest';
 import { EVENTS, isValidRoomCode } from '@unlockers/shared';
 import { createMockServer } from '../mock/mockServer.js';
 import { SCENARIOS } from '../mock/scenarios.js';
-import { once, startTestServer, waitForLobby } from './helpers.js';
+import { once, startTestServer, waitFor as waitUntil, waitForLobby } from './helpers.js';
 
 /** Démarre le mock en accéléré (×200) : une seconde de jeu = 5 ms. */
 const startMock = (options = {}) =>
@@ -167,6 +167,10 @@ describe('mock-server', () => {
         focusedModuleId: expect.any(String),
         modules: expect.any(Array),
         view: expect.objectContaining({ slot: 'P2' }),
+        paused: expect.any(Boolean),
+        timeLeft: expect.any(Number),
+        errors: expect.any(Number),
+        maxErrors: expect.any(Number),
       });
     }
   });
@@ -175,7 +179,16 @@ describe('mock-server', () => {
     const { screenLog } = await playScenario('victory');
     const state = screenLog.find((e) => e.event === EVENTS.GAME_STATE).payload;
     expect(Object.keys(state).sort()).toEqual(
-      ['errors', 'focusedModuleId', 'maxErrors', 'modules', 'players', 'status', 'timeLeft'].sort(),
+      [
+        'errors',
+        'focusedModuleId',
+        'maxErrors',
+        'modules',
+        'paused',
+        'players',
+        'status',
+        'timeLeft',
+      ].sort(),
     );
     expect(state.modules).toHaveLength(5);
     expect(state.modules[0]).toEqual({
@@ -185,15 +198,17 @@ describe('mock-server', () => {
     });
   });
 
-  it('game:restart ramène au lobby avec les mêmes joueurs', async () => {
+  it('game:restart relance une partie avec les mêmes joueurs (comme le vrai serveur)', async () => {
     await playScenario('defeat-errors');
     const screen = await mock.client();
     screen.emit(EVENTS.SCREEN_JOIN, { code: 'TEST' });
     await waitFor(screen, EVENTS.LOBBY_UPDATE);
+    const state = waitUntil(screen, EVENTS.GAME_STATE, (s) => s.status === 'playing', 3000);
     const lobby = waitFor(screen, EVENTS.LOBBY_UPDATE);
     screen.emit(EVENTS.GAME_RESTART, {});
+    expect(await state).toMatchObject({ status: 'playing', errors: 0, paused: [] });
     expect((await lobby).players).toHaveLength(2);
-    expect(mock.rooms.get('TEST')?.status).toBe('lobby');
+    expect(mock.rooms.get('TEST')?.status).toBe('playing');
   });
 
   describe('téléphones réels : mêmes règles que le vrai serveur', () => {

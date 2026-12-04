@@ -46,3 +46,40 @@ export const TEST_MODULES = [
   makeTestModule('epsilon'),
   makeTestModule('final', { isFinal: true }),
 ];
+
+/**
+ * Faux module qui utilise les hooks optionnels `tick` et `redistribute` :
+ * - `{ type: 'arm' }` arme un compte à rebours ; après `ticksToSolve` secondes, `tick` renvoie `solved` ;
+ * - `redistribute` mémorise les places restantes (pour vérifier qu'il est bien appelé).
+ * @param {string} id
+ * @param {{ isFinal?: boolean, ticksToSolve?: number }} [options]
+ */
+export function makeTimedModule(id, { isFinal = false, ticksToSolve = 2 } = {}) {
+  return {
+    config: { id, name: `Timed ${id}`, minPlayers: 2, maxPlayers: 4, isFinal },
+    server: {
+      setup({ slots }) {
+        return { armed: false, ticks: 0, slots: [...slots], redistributions: 0 };
+      },
+      viewFor(state, slot, slots) {
+        return { slot, slots: [...slots], armed: state.armed };
+      },
+      screenView(state) {
+        return { armed: state.armed, ticks: state.ticks, slots: state.slots };
+      },
+      handleAction(state, _slot, action) {
+        const a = /** @type {any} */ (action);
+        if (a?.type === 'arm') return { result: 'ok', state: { ...state, armed: true } };
+        throw new Error('action inconnue');
+      },
+      tick(state) {
+        if (!state.armed) return null;
+        const ticks = state.ticks + 1;
+        return { result: ticks >= ticksToSolve ? 'solved' : 'ok', state: { ...state, ticks } };
+      },
+      redistribute(state, slots) {
+        return { ...state, slots: [...slots], redistributions: state.redistributions + 1 };
+      },
+    },
+  };
+}

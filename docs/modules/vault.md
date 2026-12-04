@@ -1,6 +1,6 @@
 # 05 · Coffre-fort, module final (`vault`)
 
-> **Statut : proposition** à valider par l'équipe (module final conçu à trois). Difficulté ★★★. `config.json` : `final: true`, verrouillé tant que les modules 01 à 04 ne sont pas résolus.
+> **Statut : serveur codé (S4)**, écran (Sara) et téléphone (Alan) à faire. Module final conçu à trois. Difficulté ★★★. `config.json` : `final: true`, verrouillé tant que les modules 01 à 04 ne sont pas résolus.
 
 ## En une phrase
 
@@ -48,7 +48,7 @@ En cas de redistribution (joueur parti), on retire son anneau et on tire un nouv
 
 Relâcher pendant les 3 s alors que tout le monde maintenait : `error`. Maintenir alors que son anneau n'est pas aligné : refusé sans erreur (le bouton reste grisé sur le téléphone).
 
-> Point à trancher avec Basma : le maintien simultané demande que le serveur suive les `hold` de chaque place avec un minuteur de 3 s. C'est le seul module avec une action « continue » : à valider avant de figer le contrat.
+> **Tranché (S4)** : le serveur suit les `hold` de chaque place et compte le maintien simultané à chaque seconde de chrono, grâce au hook optionnel `tick(state, slots)` du contrat des modules (jamais pendant une pause). Après 3 s, il envoie `module:result` `solved` avec `slot: null`. Le départ d'un joueur passe par le hook `redistribute` (anneau retiré, nouveau dérangement). Code : `modules/vault/server.js`.
 
 ## Maquette
 
