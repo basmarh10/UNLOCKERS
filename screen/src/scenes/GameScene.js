@@ -193,7 +193,10 @@ export class GameScene extends Phaser.Scene {
     const bg = this.add.graphics();
     bg.fillGradientStyle(0x14201d, 0x14201d, 0x070b0a, 0x070b0a, 1);
     bg.fillRect(0, 0, W, H);
-    drawCompass(this.add.graphics(), 830, 300, 60, 0xc9a24a, 0.18);
+    // Coin bas-gauche : dégagé de la jauge du coffre-fort (SIDEBAR_X=730) et du papier du
+    // télégramme (0..740 avec son décalage, voir OFFSETS.telegram), contrairement à l'ancienne
+    // position (830, 300).
+    drawCompass(this.add.graphics(), 110, 470, 42, 0xc9a24a, 0.18);
 
     if (this.textures.exists(VIGNETTE_TEXTURE_KEY)) this.textures.remove(VIGNETTE_TEXTURE_KEY);
     const tex = this.textures.createCanvas(VIGNETTE_TEXTURE_KEY, W, H);
@@ -222,6 +225,12 @@ export class GameScene extends Phaser.Scene {
   buildHud() {
     this.title = this.add
       .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: '#c9a24a' })
+      .setDepth(HUD_DEPTH);
+    // Fond sombre derrière le lieu : sans lui, peu lisible sur les modules à fond clair
+    // (hologrammes, mélodie, drones, pigments). Redimensionné après chaque `setText`.
+    this.placeBackdrop = this.add
+      .rectangle(28, 52, 0, 18, 0x0b0f0e, 0.55)
+      .setOrigin(0, 0.5)
       .setDepth(HUD_DEPTH);
     this.place = this.add
       .text(28, 52, '', { fontFamily: FONT_BODY, fontSize: '12px', color: '#8f9c94' })
@@ -265,6 +274,14 @@ export class GameScene extends Phaser.Scene {
     this.applyTick(state.timeLeft);
 
     this.lamps.clear();
+    if (state.maxErrors > 0) {
+      // Fond sombre derrière les voyants : sans lui, le trait rouge fin se voit mal sur les
+      // modules à fond clair. Dessiné dans le même Graphics, donc toujours sous les cercles.
+      const firstX = W - 40 - (state.maxErrors - 1) * 22;
+      this.lamps
+        .fillStyle(0x0b0f0e, 0.55)
+        .fillRoundedRect(firstX - 14, 70 - 14, W - 40 + 14 - (firstX - 14), 28, 8);
+    }
     for (let i = 0; i < state.maxErrors; i += 1) {
       const x = W - 40 - (state.maxErrors - 1 - i) * 22;
       this.lamps.lineStyle(2, 0xb3362b, 1).strokeCircle(x, 70, 7);
@@ -282,6 +299,13 @@ export class GameScene extends Phaser.Scene {
     } else {
       this.title.setText('');
       this.place.setText('');
+    }
+    if (this.place.text) {
+      this.placeBackdrop
+        .setSize(this.place.width + 12, this.place.height + 6)
+        .setPosition(28 - 6, 52 + this.place.height / 2);
+    } else {
+      this.placeBackdrop.setSize(0, 0);
     }
 
     this.pausedSlots = state.paused ?? [];

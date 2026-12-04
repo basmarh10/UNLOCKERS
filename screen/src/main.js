@@ -4,6 +4,7 @@ import './style.css';
 import { connectToServer } from './net.js';
 import { SCENES, CONNECTING_SCENE_KEY } from './scenes/index.js';
 import { createSceneRouter } from './sceneRouter.js';
+import { setupRetinaDisplay } from './retinaDisplay.js';
 
 /** Salle toujours ouverte sur le mock (voir server/mock/README.md). */
 const MOCK_ROOM_CODE = 'TEST';
@@ -24,6 +25,7 @@ const config = {
 const game = new Phaser.Game(config);
 // Aucune scène ne démarre seule : le routeur décide laquelle est active.
 for (const { key, scene } of SCENES) game.scene.add(key, scene, false);
+setupRetinaDisplay(game);
 
 const socket = connectToServer(roomCode);
 game.scene.start(CONNECTING_SCENE_KEY, { socket });
