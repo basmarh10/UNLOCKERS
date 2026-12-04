@@ -5,6 +5,7 @@
 import express from 'express';
 import QRCode from 'qrcode';
 import { CONTRACT_VERSION, ERROR_CODES, PLAY_PATH } from '@unlockers/shared';
+import { GAME_EVENT } from '../db/store.js';
 import { errorPayload } from '../errors.js';
 
 /**
@@ -32,6 +33,7 @@ export function createApiRouter({ rooms, publicUrl, store }) {
   router.post('/games', (_req, res) => {
     const room = rooms.create();
     store.saveGame(room);
+    store.logEvent(room, GAME_EVENT.CREATED, { code: room.code });
     /** @type {import('@unlockers/shared/types.js').CreateGameResponse} */
     const body = { code: room.code, joinUrl: joinUrlFor(publicUrl, room.code) };
     res.status(201).json(body);

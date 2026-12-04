@@ -8,7 +8,7 @@ Une fiche par module décrit ce que voit l'écran, ce que voit chaque place, les
 |---|---|---|---|---|---|
 | 01 | [Boîtier à fils](wires.md) | `wires` | Alan | Mèche (P3) | ★☆☆ |
 | 02 | [Digicode du hall](keypad.md) | `keypad` | Sara | Byte (P1) | ★★☆ |
-| 03 | [Disjoncteurs](breakers.md) | `breakers` | Basma | Crochet (P2) | ★★☆ |
+| 03 | [Le télégramme](telegram.md) (remplace les [Disjoncteurs](breakers.md)) | `telegram` | Basma | Byte (P1) + Crochet (P2) | ★★☆ |
 | 04 | [Miroirs laser](lasers.md) | `lasers` | Alan | Vigie (P4) | ★★★ |
 | 05 | [Coffre-fort](vault.md) (final) | `vault` | Les 3 | Toute l'équipe | ★★★ |
 

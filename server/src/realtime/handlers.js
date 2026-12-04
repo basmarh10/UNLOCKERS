@@ -4,13 +4,23 @@
  *
  * S1 : écran qui s'abonne à une salle, téléphones qui rejoignent / se reconnectent, lobby.
  * S2 : lancement de la partie, focus partagé, actions sur les modules, chrono, fin de partie.
+ * S4 : pause sur déconnexion (60 s), reconnexion, redistribution, « Rejouer ».
  *
  * Rooms Socket.IO :
  * - `<code>` : toute la salle (écran + téléphones) → lobby:update, module:result, game:tick, game:over ;
  * - `<code>:screen` : les écrans seulement → game:state (contient les vues écran de tous les modules).
  * Chaque téléphone reçoit son propre `player:view`, envoyé socket par socket.
  */
-import { ERROR_CODES, EVENTS, GAME_STATUS } from '@unlockers/shared';
+import {
+  ACTION_RESULT,
+  DEFAULT_RULES,
+  ERROR_CODES,
+  EVENTS,
+  GAME_STATUS,
+  MIN_PLAYERS,
+  PAUSE_REASON,
+} from '@unlockers/shared';
+import { GAME_EVENT } from '../db/store.js';
 import { errorPayload } from '../errors.js';
 import { Game } from '../game/Game.js';
 import {
@@ -47,6 +57,41 @@ const screenRoom = (/** @type {string} */ code) => `${code}:screen`;
 export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) {
   /** Chronos en cours : code de salle → intervalle. */
   const timers = new Map();
+  /** Attentes de reconnexion : `<code>:<slot>` → minuteur de 60 s. */
+  const graceTimers = new Map();
+  const graceMs = rules.reconnectGraceMs ?? DEFAULT_RULES.reconnectGraceMs;
+  const graceKey = (/** @type {string} */ code, /** @type {string} */ slot) => `${code}:${slot}`;
+
+  const clearGrace = (/** @type {string} */ code, /** @type {string} */ slot) => {
+    clearTimeout(graceTimers.get(graceKey(code, slot)));
+    graceTimers.delete(graceKey(code, slot));
+  };
+
+  /** Annule toutes les attentes de reconnexion d'une salle (fin de partie, Rejouer). */
+  const clearRoomGrace = (/** @type {string} */ code) => {
+    for (const key of [...graceTimers.keys()]) {
+      if (key.startsWith(`${code}:`)) {
+        clearTimeout(graceTimers.get(key));
+        graceTimers.delete(key);
+      }
+    }
+  };
+
+  /**
+   * Un autre socket est-il encore connecté pour ce joueur ? (Le téléphone s'est reconnecté
+   * sur un nouveau socket avant que le serveur ne remarque la coupure de l'ancien.)
+   * @param {string} code
+   * @param {string} playerId
+   * @param {string} exceptSocketId
+   */
+  const hasOtherSocket = (code, playerId, exceptSocketId) => {
+    for (const id of io.sockets.adapter.rooms.get(code) ?? []) {
+      if (id === exceptSocketId) continue;
+      const other = io.sockets.sockets.get(id);
+      if (other?.data.role === 'phone' && other.data.playerId === playerId) return true;
+    }
+    return false;
+  };
 
   /** Diffuse le lobby à toute la salle (écran + téléphones). */
   const broadcastLobby = (/** @type {Room} */ room) =>
@@ -83,10 +128,13 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
   /** Fin de partie : arrête le chrono, annonce le résultat, sauvegarde. */
   const endGame = (/** @type {Room} */ room) => {
     stopTimer(room.code);
+    clearRoomGrace(room.code);
     if (!room.game?.over) return;
     io.to(room.code).emit(EVENTS.GAME_OVER, room.game.over);
     broadcastGame(room);
     store.saveGame(room);
+    store.saveModules(room);
+    store.logEvent(room, GAME_EVENT.OVER, room.game.over);
   };
 
   /** Démarre le chrono de la salle : game:tick chaque seconde, game:over à 0. */
@@ -95,11 +143,108 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     const timer = setInterval(() => {
       const game = room.game;
       if (!game) return stopTimer(room.code);
+      if (game.isPaused) return; // chrono gelé pendant une pause
       const ended = game.tick();
       io.to(room.code).emit(EVENTS.GAME_TICK, { timeLeft: game.timeLeft });
+      // Résultats produits par le chrono d'un module (ex. coffre-fort ouvert après 3 s).
+      // Un `ok` (compte à rebours qui avance) ne passe que par game:state / player:view :
+      // pas de module:result, sinon animations et vibrations à chaque seconde.
+      for (const { moduleId, result } of game.tickResults) {
+        if (result === ACTION_RESULT.OK) continue;
+        io.to(room.code).emit(EVENTS.MODULE_RESULT, { moduleId, slot: null, result });
+        store.logEvent(
+          room,
+          result === ACTION_RESULT.SOLVED ? GAME_EVENT.MODULE_SOLVED : GAME_EVENT.MODULE_ERROR,
+          { moduleId, slot: null, errors: game.errors },
+        );
+      }
       if (ended) endGame(room);
+      else if (game.tickResults.length > 0) {
+        store.saveGame(room);
+        store.saveModules(room);
+        broadcastGame(room);
+      }
     }, tickMs);
     timers.set(room.code, timer);
+  };
+
+  /**
+   * Lance une nouvelle partie dans la salle (« Lancer » ou « Rejouer »).
+   * @param {Room} room
+   * @returns {import('@unlockers/shared/types.js').ErrorCode | null} code d'erreur, ou null si lancée
+   */
+  const launchGame = (room) => {
+    const game = new Game(room, { registry, rules });
+    const started = game.start();
+    if (!started.ok) return started.code;
+
+    room.game = game;
+    store.saveGame(room);
+    store.saveModules(room);
+    store.logEvent(room, GAME_EVENT.STARTED, {
+      seed: game.seed,
+      slots: game.slots,
+      modules: game.modules.map((m) => m.id),
+    });
+    broadcastLobby(room); // canStart repasse à false
+    broadcastGame(room);
+    startTimer(room);
+    return null;
+  };
+
+  /** La partie repart après une pause : prévient tout le monde et renvoie l'état complet. */
+  const resumeGame = (/** @type {Room} */ room) => {
+    const game = room.game;
+    if (!game) return;
+    const payload = { redistributed: game.redistributedInPause };
+    io.to(room.code).emit(EVENTS.GAME_RESUMED, payload);
+    store.logEvent(room, GAME_EVENT.RESUMED, payload);
+    broadcastGame(room);
+  };
+
+  /**
+   * 60 s sans retour : le joueur est retiré, la partie continue sans lui (infos
+   * redistribuées) ou s'arrête s'il reste moins de 2 joueurs.
+   * @param {Room} room
+   * @param {string} playerId
+   */
+  const dropPlayer = (room, playerId) => {
+    const player = room.getPlayer(playerId);
+    const game = room.game;
+    if (!player || player.connected || !game) return;
+    clearGrace(room.code, player.slot);
+    room.remove(playerId);
+    store.savePlayer(room, player);
+    store.logEvent(room, GAME_EVENT.PLAYER_DROPPED, { slot: player.slot });
+
+    const { resumed } = game.dropSlot(player.slot);
+    broadcastLobby(room);
+    if (game.over) return endGame(room);
+    if (resumed) resumeGame(room);
+    else broadcastGame(room);
+  };
+
+  /**
+   * Déconnexion d'un joueur en pleine partie : pause et attente de 60 s.
+   * @param {Room} room
+   * @param {import('../rooms/Room.js').Player} player
+   */
+  const pauseForPlayer = (room, player) => {
+    const game = room.game;
+    const resumeDeadline = game?.pause(player.slot);
+    if (!game || !resumeDeadline) return;
+    const payload = {
+      reason: PAUSE_REASON.PLAYER_DISCONNECTED,
+      slot: player.slot,
+      resumeDeadline,
+    };
+    io.to(room.code).emit(EVENTS.GAME_PAUSED, payload);
+    store.logEvent(room, GAME_EVENT.PAUSED, payload);
+    clearGrace(room.code, player.slot);
+    graceTimers.set(
+      graceKey(room.code, player.slot),
+      setTimeout(() => dropPlayer(room, player.playerId), graceMs),
+    );
   };
 
   io.on('connection', (socket) => {
@@ -147,11 +292,18 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       data.playerId = player.playerId;
       socket.join(room.code);
       store.savePlayer(room, player);
+      store.logEvent(
+        room,
+        result.reconnected ? GAME_EVENT.PLAYER_RECONNECTED : GAME_EVENT.PLAYER_JOINED,
+        { slot: player.slot, nickname: player.nickname },
+      );
 
       socket.emit(EVENTS.PLAYER_JOINED, { playerId: player.playerId, slot: player.slot });
       broadcastLobby(room);
       // Reconnexion en cours de partie : vue complète tout de suite, l'écran voit le retour
       if (room.game) {
+        clearGrace(room.code, player.slot);
+        if (room.game.playerBack(player.slot)) return resumeGame(room);
         sendPlayerView(socket, room);
         io.to(screenRoom(room.code)).emit(EVENTS.GAME_STATE, room.game.gameState());
       }
@@ -162,16 +314,31 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       const room = rooms.get(data.code);
       if (!room) return fail(ERROR_CODES.GAME_NOT_FOUND);
       if (room.status !== GAME_STATUS.LOBBY) return fail(ERROR_CODES.GAME_STARTED);
+      const error = launchGame(room);
+      if (error) fail(error);
+    });
 
-      const game = new Game(room, { registry, rules });
-      const started = game.start();
-      if (!started.ok) return fail(started.code);
+    // « Rejouer » : même salle, mêmes joueurs, nouveaux modules. Les joueurs déconnectés
+    // libèrent leur place ; s'il reste moins de 2 joueurs, on retourne au lobby.
+    socket.on(EVENTS.GAME_RESTART, () => {
+      if (data.role !== 'screen' || !data.code) return fail(ERROR_CODES.GAME_NOT_FOUND);
+      const room = rooms.get(data.code);
+      if (!room) return fail(ERROR_CODES.GAME_NOT_FOUND);
+      if (room.status === GAME_STATUS.PLAYING) return fail(ERROR_CODES.GAME_STARTED);
+      if (room.status === GAME_STATUS.LOBBY) return fail(ERROR_CODES.INVALID_ACTION);
 
-      room.game = game;
-      store.saveGame(room);
-      broadcastLobby(room); // canStart repasse à false
-      broadcastGame(room);
-      startTimer(room);
+      const previous = room.game?.over ?? null;
+      stopTimer(room.code);
+      clearRoomGrace(room.code);
+      const gone = room.resetForRestart();
+      store.logEvent(room, GAME_EVENT.RESTARTED, {
+        previous,
+        removed: gone.map((p) => p.slot),
+      });
+      if (room.connectedCount < MIN_PLAYERS || launchGame(room)) {
+        store.saveGame(room);
+        broadcastLobby(room);
+      }
     });
 
     socket.on(EVENTS.MODULE_FOCUS, (payload) => {
@@ -204,6 +371,18 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
         slot: player.slot,
         result: outcome.result,
       });
+      // Moments clés seulement : une erreur ou un module résolu (pas chaque appui de bouton)
+      if (outcome.result !== ACTION_RESULT.OK) {
+        store.saveGame(room);
+        store.saveModules(room);
+        store.logEvent(
+          room,
+          outcome.result === ACTION_RESULT.SOLVED
+            ? GAME_EVENT.MODULE_SOLVED
+            : GAME_EVENT.MODULE_ERROR,
+          { moduleId, slot: player.slot, errors: game.errors },
+        );
+      }
       if (game.over) endGame(room);
       else broadcastGame(room);
     });
@@ -211,12 +390,17 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     socket.on('disconnect', () => {
       if (data.role !== 'phone' || !data.code || !data.playerId) return;
       const room = rooms.get(data.code);
-      const player = room?.disconnect(data.playerId);
-      if (!room || !player) return;
+      if (!room) return;
+      // Déjà revenu sur un autre socket : l'ancien qui se ferme ne compte pas
+      if (hasOtherSocket(room.code, data.playerId, socket.id)) return;
+      const player = room.disconnect(data.playerId);
+      if (!player) return;
       store.savePlayer(room, player);
+      store.logEvent(room, GAME_EVENT.PLAYER_DISCONNECTED, { slot: player.slot });
       broadcastLobby(room);
-      // En partie, l'écran affiche le joueur déconnecté (pause et redistribution : S4)
-      if (room.game) io.to(screenRoom(room.code)).emit(EVENTS.GAME_STATE, room.game.gameState());
+      // En partie : pause et attente de 60 s ; l'écran affiche « P2 déconnecté… »
+      if (room.status === GAME_STATUS.PLAYING) pauseForPlayer(room, player);
+      if (room.game) broadcastGame(room);
     });
   });
 
@@ -224,6 +408,8 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     /** Arrête tous les chronos (fermeture du serveur, fin des tests). */
     dispose() {
       for (const code of [...timers.keys()]) stopTimer(code);
+      for (const timer of graceTimers.values()) clearTimeout(timer);
+      graceTimers.clear();
     },
   };
 }
