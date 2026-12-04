@@ -8,6 +8,9 @@ import { createSceneRouter } from './sceneRouter.js';
 /** Salle toujours ouverte sur le mock (voir server/mock/README.md). */
 const MOCK_ROOM_CODE = 'TEST';
 
+/** Avec le vrai serveur, le code de salle est dans l'URL (?code=...), pas 'TEST'. */
+const roomCode = new URLSearchParams(window.location.search).get('code') ?? MOCK_ROOM_CODE;
+
 /** @type {Phaser.Types.Core.GameConfig} */
 const config = {
   type: Phaser.AUTO,
@@ -22,6 +25,6 @@ const game = new Phaser.Game(config);
 // Aucune scène ne démarre seule : le routeur décide laquelle est active.
 for (const { key, scene } of SCENES) game.scene.add(key, scene, false);
 
-const socket = connectToServer(MOCK_ROOM_CODE);
+const socket = connectToServer(roomCode);
 game.scene.start(CONNECTING_SCENE_KEY, { socket });
 createSceneRouter(game, socket);

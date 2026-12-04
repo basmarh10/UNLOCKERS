@@ -15,20 +15,77 @@ const FONT_NAMES = ['Limelight', 'Special Elite', 'IBM Plex Sans'];
 /** Si les polices ne chargent pas (hors-ligne...), on dessine quand même après ce délai. */
 const FONT_WAIT_TIMEOUT_MS = 2500;
 
-/**
- * Titres et lieux par module, repris de la branche mobile (`modules/*\/config.json`,
- * `phone/src/dev-stage.js`). Pas de source serveur pour ça (le contrat ne porte que
- * `view`) : si ces fichiers changent sur mobile/backend, mettre à jour ces tables ici.
- */
+/** Profondeurs Phaser : le contenu d'un module reste sous le vignettage, le HUD et la pause. */
+const MODULE_DEPTH = 5;
+const VIGNETTE_DEPTH = 10;
+const HUD_DEPTH = 20;
+const PAUSE_DEPTH = 30;
+const FLICKER_DEPTH = 40;
+
+/** Texture canvas du vignettage, recréée à chaque lancement de la scène (ex. « Rejouer »). */
+const VIGNETTE_TEXTURE_KEY = 'game-vignette';
+
 /** Titre de lore (déjà dans la casse voulue, affiché tel quel) : seule la pharmacie en a un. */
 const MODULE_TITLES = { pharmacy: 'ACTE I · LE PATIENT DE LA CHAMBRE 12' };
-/** Nom générique (`config.json`), mis en MAJUSCULES à l'affichage, comme sur la maquette. */
-const MODULE_NAMES = {
-  pharmacy: 'La pharmacie',
-  telegram: 'Le télégramme',
-  vault: 'Le coffre-fort',
+/** Lieu affiché sous le titre, selon l'époque du module (voir phone/src/dev-stage.js). */
+const PLACES = {
+  'shanghai-1941': 'Hôpital Xinhe · Concession française · avril 1941',
+  'florence-1503': 'Bottega di Leonardo · Florence · 1503',
+  'neo-paris-2087': 'Laboratoire du Cartographe · Néo-Paris · 2087',
 };
-const MODULE_PLACES = { pharmacy: 'Hôpital Xinhe · Concession française · avril 1941' };
+/** Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran (voir dev-stage.js). */
+const OFFSETS = { telegram: { x: 220, y: 150 } };
+
+/** Nom et époque de chaque module, lus dans ses `config.json` (comme `phone/src/modules.js`). */
+/** @type {Record<string, { default: { id: string, name: string, epoch?: string } }>} */
+const configFiles = import.meta.glob('../../../modules/*/config.json', { eager: true });
+const moduleIdOf = (/** @type {string} */ path) => path.split('/').at(-2) ?? path;
+/** @type {Record<string, string>} */
+const MODULE_NAMES = {};
+/** @type {Record<string, string>} */
+const MODULE_EPOCHS = {};
+for (const [path, mod] of Object.entries(configFiles)) {
+  MODULE_NAMES[moduleIdOf(path)] = mod.default?.name ?? moduleIdOf(path);
+  if (mod.default?.epoch) MODULE_EPOCHS[moduleIdOf(path)] = mod.default.epoch;
+}
+
+/** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
+/** @type {Record<string, any>} */
+const screenFiles = import.meta.glob('../../../modules/*/screen.js', { eager: true });
+/** @type {Record<string, { render: Function, onResult?: Function }>} */
+const SCREENS = {};
+for (const [path, mod] of Object.entries(screenFiles)) {
+  const render = mod.render ?? mod.default?.render;
+  const onResult = mod.onResult ?? mod.default?.onResult;
+  if (typeof render === 'function') SCREENS[moduleIdOf(path)] = { render, onResult };
+}
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Boussole décorative (repère du lore), reprise telle quelle de `phone/src/dev-stage.js`.
+ * @param {Phaser.GameObjects.Graphics} g
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} r
+ * @param {number} color
+ * @param {number} alpha
+ */
+function drawCompass(g, cx, cy, r, color, alpha) {
+  g.lineStyle(2, color, alpha);
+  g.strokeCircle(cx, cy, r);
+  g.strokeCircle(cx, cy, r * 0.7);
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i * Math.PI) / 4;
+    const r1 = i % 2 ? r * 0.82 : r * 0.7;
+    g.lineBetween(
+      cx + Math.cos(a) * r1,
+      cy + Math.sin(a) * r1,
+      cx + Math.cos(a) * r,
+      cy + Math.sin(a) * r,
+    );
+  }
+}
 
 /**
  * `game:state`, avec `paused` (origin/backend, pas encore dans `shared/types.js` sur cette branche).
@@ -44,9 +101,10 @@ const formatTime = (seconds) => {
 };
 
 /**
- * Habillage de la scène Jeu : titre et lieu du module en focus, chrono (rouge à 30 s ou
- * moins), voyants d'erreur, message de pause au centre quand un joueur est déconnecté.
- * La zone centrale reste vide : les énigmes viendront avec les vrais modules (S3).
+ * Habillage et affichage de la scène Jeu : titre et lieu du module en focus, chrono
+ * (rouge à 30 s ou moins), voyants d'erreur, message de pause au centre quand un joueur
+ * est déconnecté, et rendu du module en focus via son `screen.js` (`render`/`onResult`,
+ * comme `phone/src/dev-stage.js`).
  */
 export class GameScene extends Phaser.Scene {
   constructor() {
@@ -59,10 +117,17 @@ export class GameScene extends Phaser.Scene {
     this.pendingState = data.state;
     this.pausedSlots = /** @type {{ slot: string, resumeDeadline: number }[]} */ ([]);
     this.hudReady = false;
+    // Repart de zéro à chaque lancement de la scène (ex. « Rejouer ») : les objets d'un
+    // module affichés lors d'une partie précédente sont déjà détruits par Phaser au
+    // shutdown, mais les références qu'on en gardait ici doivent l'être aussi.
+    /** @type {Map<string, Set<any>>} */
+    this.owned = new Map();
+    this.drawnKey = '';
   }
 
   create() {
     this.cameras.main.setBackgroundColor('#0f1716');
+    this.buildBackdrop();
 
     const fonts = FONT_NAMES.map((name) => document.fonts.load(`20px "${name}"`));
     const ready = Promise.race([
@@ -86,32 +151,78 @@ export class GameScene extends Phaser.Scene {
       if (this.pendingState) this.pendingState = { ...this.pendingState, timeLeft };
       if (this.hudReady) this.applyTick(timeLeft);
     };
+    /** @param {{ moduleId: string, slot: string | null, result: string }} payload */
+    this.onModuleResult = (payload) => {
+      if (payload.result === 'error') {
+        if (!reducedMotion()) this.cameras.main.shake(320, 0.014);
+        this.cameras.main.flash(260, 179, 54, 43);
+      } else if (payload.result === 'solved') {
+        this.cameras.main.flash(300, 111, 174, 151);
+      }
+      SCREENS[payload.moduleId]?.onResult?.(this, payload);
+    };
     this.socket.on(EVENTS.GAME_STATE, this.onGameState);
     this.socket.on(EVENTS.GAME_TICK, this.onGameTick);
+    this.socket.on(EVENTS.MODULE_RESULT, this.onModuleResult);
 
     this.events.once('shutdown', () => {
       this.socket.off(EVENTS.GAME_STATE, this.onGameState);
       this.socket.off(EVENTS.GAME_TICK, this.onGameTick);
+      this.socket.off(EVENTS.MODULE_RESULT, this.onModuleResult);
     });
   }
 
+  /**
+   * Fond en dégradé avec boussole, vignettage entre le module et le HUD, et léger
+   * scintillement (désactivé si `prefers-reduced-motion`) — repris de `dev-stage.js`.
+   */
+  buildBackdrop() {
+    const bg = this.add.graphics();
+    bg.fillGradientStyle(0x14201d, 0x14201d, 0x070b0a, 0x070b0a, 1);
+    bg.fillRect(0, 0, W, H);
+    drawCompass(this.add.graphics(), 830, 300, 60, 0xc9a24a, 0.18);
+
+    if (this.textures.exists(VIGNETTE_TEXTURE_KEY)) this.textures.remove(VIGNETTE_TEXTURE_KEY);
+    const tex = this.textures.createCanvas(VIGNETTE_TEXTURE_KEY, W, H);
+    const ctx = tex.getContext();
+    const grd = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+    grd.addColorStop(0, 'rgba(0,0,0,0)');
+    grd.addColorStop(1, 'rgba(0,0,0,0.72)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+    tex.refresh();
+    this.add.image(W / 2, H / 2, VIGNETTE_TEXTURE_KEY).setDepth(VIGNETTE_DEPTH);
+
+    const flicker = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0).setDepth(FLICKER_DEPTH);
+    if (!reducedMotion()) {
+      this.tweens.add({
+        targets: flicker,
+        fillAlpha: 0.07,
+        duration: 90,
+        yoyo: true,
+        repeat: -1,
+        repeatDelay: 2600,
+      });
+    }
+  }
+
   buildHud() {
-    this.title = this.add.text(28, 26, '', {
-      fontFamily: FONT_DISPLAY,
-      fontSize: '19px',
-      color: '#c9a24a',
-    });
-    this.place = this.add.text(28, 52, '', {
-      fontFamily: FONT_BODY,
-      fontSize: '12px',
-      color: '#8f9c94',
-    });
+    this.title = this.add
+      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: '#c9a24a' })
+      .setDepth(HUD_DEPTH);
+    this.place = this.add
+      .text(28, 52, '', { fontFamily: FONT_BODY, fontSize: '12px', color: '#8f9c94' })
+      .setDepth(HUD_DEPTH);
     this.timer = this.add
       .text(W - 28, 18, '', { fontFamily: FONT_DISPLAY, fontSize: '34px', color: '#e8dcc0' })
-      .setOrigin(1, 0);
-    this.lamps = this.add.graphics();
+      .setOrigin(1, 0)
+      .setDepth(HUD_DEPTH);
+    this.lamps = this.add.graphics().setDepth(HUD_DEPTH);
 
-    this.pauseOverlay = this.add.rectangle(W / 2, H / 2, W, H, 0x050807, 0.78).setVisible(false);
+    this.pauseOverlay = this.add
+      .rectangle(W / 2, H / 2, W, H, 0x050807, 0.78)
+      .setDepth(PAUSE_DEPTH)
+      .setVisible(false);
     this.pauseText = this.add
       .text(W / 2, H / 2, '', {
         fontFamily: FONT_BODY,
@@ -121,6 +232,7 @@ export class GameScene extends Phaser.Scene {
         lineSpacing: 8,
       })
       .setOrigin(0.5)
+      .setDepth(PAUSE_DEPTH)
       .setVisible(false);
 
     // Pas de `game:tick` pendant une pause (le serveur gèle le chrono) : le compte à
@@ -152,7 +264,8 @@ export class GameScene extends Phaser.Scene {
       const view = /** @type {any} */ (module.view);
       const genericName = MODULE_NAMES[module.id] ?? view?.name ?? module.id;
       this.title.setText(MODULE_TITLES[module.id] ?? genericName.toUpperCase());
-      this.place.setText(MODULE_PLACES[module.id] ?? '');
+      this.place.setText(PLACES[MODULE_EPOCHS[module.id]] ?? '');
+      this.showModule(module.id, view);
     } else {
       this.title.setText('');
       this.place.setText('');
@@ -163,6 +276,57 @@ export class GameScene extends Phaser.Scene {
     this.pauseOverlay.setVisible(paused);
     this.pauseText.setVisible(paused);
     if (paused) this.renderPausedText();
+  }
+
+  /**
+   * Dessine (si besoin) le module `id` puis montre ses objets, cache ceux des autres.
+   * @param {string} id
+   * @param {any} view
+   */
+  showModule(id, view) {
+    if (SCREENS[id]) {
+      const key = `${id}:${JSON.stringify(view)}`;
+      if (key !== this.drawnKey) {
+        this.drawnKey = key;
+        this.renderWith(id, SCREENS[id].render, view);
+      }
+    } else if (!this.owned.has(id)) {
+      // Pas de screen.js pour ce module (ex. le coffre-fort, pas encore livré) : repère visuel.
+      this.renderWith(id, () => {
+        this.add
+          .text(W / 2, H / 2, `${MODULE_NAMES[id] ?? id}\n— écran à venir`, {
+            fontFamily: FONT_BODY,
+            fontSize: '20px',
+            color: '#8f9c94',
+            align: 'center',
+          })
+          .setOrigin(0.5);
+      });
+    }
+    for (const [moduleId, objects] of this.owned) {
+      for (const obj of objects) obj.setVisible?.(moduleId === id);
+    }
+  }
+
+  /**
+   * Appelle `renderFn(this, view)`, range les objets qu'elle vient d'ajouter sous `id`
+   * (profondeur, décalage éventuel), comme `phone/src/dev-stage.js#renderModule`.
+   * @param {string} id
+   * @param {(scene: this, view: any) => void} renderFn
+   * @param {any} [view]
+   */
+  renderWith(id, renderFn, view) {
+    const before = new Set(this.children.list);
+    renderFn(this, view);
+    const objects = this.owned.get(id) ?? new Set();
+    const offset = OFFSETS[id];
+    for (const obj of this.children.list) {
+      if (before.has(obj)) continue;
+      objects.add(obj);
+      obj.setDepth?.(MODULE_DEPTH);
+      if (offset) obj.setPosition?.(obj.x + offset.x, obj.y + offset.y);
+    }
+    this.owned.set(id, objects);
   }
 
   /** @param {number} timeLeft */
