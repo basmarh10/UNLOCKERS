@@ -2,15 +2,10 @@
 import Phaser from 'phaser';
 import './style.css';
 import { connectToServer } from './net.js';
+import { resolveRoom } from './room.js';
 import { SCENES, CONNECTING_SCENE_KEY } from './scenes/index.js';
 import { createSceneRouter } from './sceneRouter.js';
 import { setupRetinaDisplay } from './retinaDisplay.js';
-
-/** Salle toujours ouverte sur le mock (voir server/mock/README.md). */
-const MOCK_ROOM_CODE = 'TEST';
-
-/** Avec le vrai serveur, le code de salle est dans l'URL (?code=...), pas 'TEST'. */
-const roomCode = new URLSearchParams(window.location.search).get('code') ?? MOCK_ROOM_CODE;
 
 /** @type {Phaser.Types.Core.GameConfig} */
 const config = {
@@ -27,6 +22,15 @@ const game = new Phaser.Game(config);
 for (const { key, scene } of SCENES) game.scene.add(key, scene, false);
 setupRetinaDisplay(game);
 
-const socket = connectToServer(roomCode);
+// Salle : `?code=` dans l'URL, sinon l'écran crée la partie (POST /api/games), sinon `TEST` (mock).
+const room = await resolveRoom({
+  search: window.location.search,
+  origin: window.location.origin,
+  fetch: (url, init) => window.fetch(url, init),
+});
+// Après une création, le code passe dans l'URL : recharger la page garde la même salle.
+if (room.created) window.history.replaceState(null, '', `?code=${room.code}`);
+
+const socket = connectToServer(room.code);
 game.scene.start(CONNECTING_SCENE_KEY, { socket });
-createSceneRouter(game, socket);
+createSceneRouter(game, socket, room);
