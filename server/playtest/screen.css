@@ -1,0 +1,381 @@
+#app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.page {
+  flex: 1;
+  padding: 56px 72px;
+  display: flex;
+  gap: 56px;
+}
+
+/* Accueil */
+.home-left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  min-width: 0;
+}
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--p1);
+  font-size: 20px;
+}
+.kicker::before {
+  content: '';
+  width: 36px;
+  height: 3px;
+  background: currentColor;
+}
+.title {
+  margin: 0;
+  font-size: clamp(64px, 9vw, 116px);
+  line-height: 0.9;
+  letter-spacing: 0.02em;
+}
+.lead {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.4;
+  color: var(--soft);
+  max-width: 560px;
+}
+.chips {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.chip {
+  font-size: 17px;
+  padding: 8px 14px;
+  background: var(--panel);
+  color: var(--soft);
+}
+.agents {
+  width: 440px;
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-content: center;
+}
+.agent-card {
+  background: var(--panel);
+  border-top: 4px solid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 10px;
+  gap: 6px;
+}
+.avatar {
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--night);
+  font-family: 'Rajdhani', sans-serif;
+  font-weight: 700;
+}
+
+/* Lobby */
+.lobby {
+  flex-direction: column;
+  gap: 26px;
+  padding: 40px 56px;
+}
+.topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.join-box {
+  width: 400px;
+  flex-shrink: 0;
+  padding: 28px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.qr {
+  padding: 14px;
+  background: var(--text);
+  border-radius: 6px;
+  width: 228px;
+  height: 228px;
+}
+.qr img {
+  width: 200px;
+  height: 200px;
+  display: block;
+}
+.code-tiles {
+  display: flex;
+  gap: 10px;
+}
+.code-tiles span {
+  width: 60px;
+  height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 44px;
+  background: var(--night);
+  border-bottom: 4px solid var(--p1);
+}
+.team {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  flex: 1;
+}
+.slot-card {
+  background: var(--panel);
+  border-left: 5px solid;
+  padding: 12px 18px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.slot-card.free {
+  background: rgba(20, 26, 58, 0.45);
+  border-left-style: dashed;
+  border-left-color: var(--line);
+}
+
+/* Partie */
+.game {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.game-head {
+  height: 92px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+.timer {
+  font-size: 62px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+.alarm {
+  display: flex;
+  gap: 8px;
+}
+.alarm span {
+  width: 44px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  border: 2px solid #5a2a40;
+  color: #8a5a6c;
+}
+.alarm span.on {
+  background: var(--alarm);
+  border-color: var(--alarm);
+  color: var(--night);
+}
+.game-body {
+  flex: 1;
+  display: flex;
+  gap: 22px;
+  padding: 20px 32px;
+  min-height: 0;
+}
+.systems {
+  width: 272px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sys {
+  background: var(--panel);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sys.solved {
+  background: var(--ok-bg);
+}
+.sys.focus {
+  background: var(--p1);
+  color: var(--night);
+  filter: drop-shadow(0 0 10px rgba(62, 240, 255, 0.55));
+}
+.sys.locked {
+  background: rgba(20, 26, 58, 0.5);
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+.stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.stage-box {
+  flex: 1;
+  background: var(--panel);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 40px;
+  padding: 24px;
+}
+.game-foot {
+  min-height: 104px;
+  padding: 12px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.who.off {
+  opacity: 0.4;
+}
+
+/* Télégramme */
+.tg-groups {
+  display: flex;
+  gap: 18px;
+}
+.tg-group {
+  background: var(--deep);
+  padding: 16px 18px;
+  font-size: 44px;
+  letter-spacing: 0.12em;
+  border-bottom: 4px solid var(--p2);
+}
+.tg-received {
+  display: flex;
+  gap: 14px;
+}
+.tg-received span {
+  width: 76px;
+  height: 86px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  background: #061a12;
+  color: var(--p4);
+}
+.tg-received span.empty {
+  color: #1f6b3c;
+}
+
+/* Coffre-fort */
+.vault-status {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 260px;
+}
+.st {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+}
+
+/* Fin */
+.end {
+  align-items: center;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.stat {
+  padding: 14px 18px;
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lost-page {
+  background: #170814;
+  border-top: 10px solid var(--alarm);
+  border-bottom: 10px solid var(--alarm);
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 22px;
+}
+.lost-page .stat {
+  background: #2a0d1f;
+}
+
+/* Écrans plus étroits qu'un projecteur (portable, fenêtre réduite) */
+@media (max-width: 1100px) {
+  .page {
+    padding: 32px 24px;
+    gap: 28px;
+    flex-wrap: wrap;
+  }
+  .agents {
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .join-box {
+    width: 300px;
+  }
+  .systems {
+    width: 200px;
+  }
+  .stage-box {
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+  .stage-explain {
+    display: none !important;
+  }
+  .tg-groups {
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .tg-group {
+    font-size: 32px;
+    padding: 12px;
+  }
+  .timer {
+    font-size: 46px;
+  }
+}
+
+/* Pause */
+.pause-card {
+  width: min(680px, 100%);
+  padding: 36px 44px;
+  background: var(--panel);
+  border-top: 4px solid var(--p2);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
