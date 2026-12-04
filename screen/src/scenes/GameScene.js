@@ -1,6 +1,7 @@
 // @ts-check
 import Phaser from 'phaser';
 import { EVENTS } from '@unlockers/shared';
+import { playEndSequence } from './endSequence.js';
 
 /** Clé stable : cette scène restera la nôtre (les énigmes viendront la remplir, pas la remplacer). */
 export const GAME_SCENE_KEY = 'GameScene';
@@ -123,6 +124,7 @@ export class GameScene extends Phaser.Scene {
     /** @type {Map<string, Set<any>>} */
     this.owned = new Map();
     this.drawnKey = '';
+    this.endSequencePlayed = false;
   }
 
   create() {
@@ -161,14 +163,25 @@ export class GameScene extends Phaser.Scene {
       }
       SCREENS[payload.moduleId]?.onResult?.(this, payload);
     };
+    /** @param {import('@unlockers/shared/types.js').GameOverPayload} over */
+    this.onGameOver = (over) => {
+      // `sceneRouter.js` tient la scène Jeu affichée le temps de cette séquence avant de
+      // basculer vers la scène Fin : voir endSequence.js#HOLD_MS. Garde pour ne jamais la
+      // rejouer deux fois (ex. si `game:over` arrivait à nouveau par erreur).
+      if (this.endSequencePlayed) return;
+      this.endSequencePlayed = true;
+      playEndSequence(this, over);
+    };
     this.socket.on(EVENTS.GAME_STATE, this.onGameState);
     this.socket.on(EVENTS.GAME_TICK, this.onGameTick);
     this.socket.on(EVENTS.MODULE_RESULT, this.onModuleResult);
+    this.socket.on(EVENTS.GAME_OVER, this.onGameOver);
 
     this.events.once('shutdown', () => {
       this.socket.off(EVENTS.GAME_STATE, this.onGameState);
       this.socket.off(EVENTS.GAME_TICK, this.onGameTick);
       this.socket.off(EVENTS.MODULE_RESULT, this.onModuleResult);
+      this.socket.off(EVENTS.GAME_OVER, this.onGameOver);
     });
   }
 
