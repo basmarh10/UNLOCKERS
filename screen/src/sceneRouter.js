@@ -6,6 +6,7 @@ import {
   END_SCENE_KEY,
   CONNECTING_SCENE_KEY,
 } from './scenes/index.js';
+import { HOLD_MS } from './scenes/endSequence.js';
 
 /**
  * Bascule entre les scènes selon les événements du serveur (mock ou vrai).
@@ -61,7 +62,6 @@ export function createSceneRouter(game, socket) {
   });
 
   socket.on(EVENTS.GAME_OVER, (over) => {
-    gameInProgress = false;
     // Le socket passé à la scène Fin note les `game:restart` qu'elle envoie : c'est ce qui
     // permet au routeur de distinguer un vrai clic sur « Rejouer » d'une simple déconnexion.
     const endSocket = {
@@ -70,11 +70,18 @@ export function createSceneRouter(game, socket) {
         socket.emit(event, data);
       },
     };
-    goTo(END_SCENE_KEY, {
-      over,
-      maxErrors: lastGameState?.maxErrors,
-      players: lastGameState?.players,
-      socket: endSocket,
-    });
+    // La scène Jeu reste affichée le temps de jouer l'explosion/la victoire (endSequence.js) :
+    // gameInProgress ne repasse à faux qu'au moment du vrai changement de scène, sinon une
+    // déconnexion de téléphone pendant ce délai ferait sauter au lobby avant la scène Fin.
+    const hold = HOLD_MS[over.result] ?? HOLD_MS.lost;
+    setTimeout(() => {
+      gameInProgress = false;
+      goTo(END_SCENE_KEY, {
+        over,
+        maxErrors: lastGameState?.maxErrors,
+        players: lastGameState?.players,
+        socket: endSocket,
+      });
+    }, hold);
   });
 }
