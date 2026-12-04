@@ -26,8 +26,9 @@ import {
  *
  * @param {import('phaser').Game} game
  * @param {import('socket.io-client').Socket} socket
+ * @param {import('./room.js').ScreenRoom} [room] salle suivie (code, lien) pour la scène Lobby
  */
-export function createSceneRouter(game, socket) {
+export function createSceneRouter(game, socket, room) {
   /** Scène actuellement affichée. */
   let activeKey = CONNECTING_SCENE_KEY;
   /** Dernier `game:state` reçu : fournit `maxErrors`/`players` à la scène Fin. */
@@ -49,7 +50,7 @@ export function createSceneRouter(game, socket) {
     if (gameInProgress) return; // partie en cours : géré par la scène Jeu, pas par le routeur
     if (activeKey === END_SCENE_KEY && !restartRequested) return; // déconnexion après la fin, pas un Rejouer
     restartRequested = false;
-    goTo(LOBBY_SCENE_KEY, { ...payload, socket });
+    goTo(LOBBY_SCENE_KEY, { ...payload, socket, room });
   });
 
   socket.on(EVENTS.GAME_STATE, (state) => {
