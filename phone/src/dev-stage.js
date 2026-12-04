@@ -18,6 +18,7 @@ const PLACES = {
 };
 
 import vaultPreview from './vault-preview.js';
+import { hiDpi } from '../../modules/kit/hidpi.js';
 
 /** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
 /** @type {Record<string, any>} */
@@ -247,15 +248,18 @@ function showEnding(over) {
 export function mountStage(parent) {
   if (game) return;
   const boot = () => {
-    game = new Phaser.Game({
-      type: Phaser.AUTO,
-      parent,
-      width: W,
-      height: H,
-      backgroundColor: '#0f1716',
-      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-      scene: [StageScene],
-    });
+    // Rendu en pleine résolution de l'écran (sinon 960 × 540 étiré, donc flou).
+    game = new Phaser.Game(
+      hiDpi(Phaser, {
+        type: Phaser.AUTO,
+        parent,
+        width: W,
+        height: H,
+        backgroundColor: '#0f1716',
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+        scene: [StageScene],
+      }),
+    );
   };
   // Les polices doivent être chargées avant que Phaser dessine du texte.
   const fonts = ['Limelight', 'Special Elite', 'IBM Plex Sans'].map((f) =>
