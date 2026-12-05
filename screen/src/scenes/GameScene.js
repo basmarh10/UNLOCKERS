@@ -2,6 +2,19 @@
 import Phaser from 'phaser';
 import { EVENTS } from '@unlockers/shared';
 import { playEndSequence } from './endSequence.js';
+import {
+  playError,
+  playSolved,
+  playTick,
+  playDisconnect,
+  setAmbientEpoch,
+  setAmbientPlaying,
+  stopAmbient,
+  isMuted,
+  toggleMute,
+  onMuteChange,
+  offMuteChange,
+} from '../audio.js';
 
 /** Clé stable : cette scène restera la nôtre (les énigmes viendront la remplir, pas la remplacer). */
 export const GAME_SCENE_KEY = 'GameScene';
@@ -117,6 +130,10 @@ export class GameScene extends Phaser.Scene {
     this.socket = data.socket;
     this.pendingState = data.state;
     this.pausedSlots = /** @type {{ slot: string, resumeDeadline: number }[]} */ ([]);
+    /** @type {Set<string>} slots déjà en pause : pour ne jouer le son de déconnexion qu'une fois */
+    this.pausedSlotIds = new Set();
+    /** @type {number | null} dernière seconde où le tic-tac a joué, pour ne jamais le doubler */
+    this.lastTickedSecond = null;
     this.hudReady = false;
     // Repart de zéro à chaque lancement de la scène (ex. « Rejouer ») : les objets d'un
     // module affichés lors d'une partie précédente sont déjà détruits par Phaser au
@@ -152,14 +169,25 @@ export class GameScene extends Phaser.Scene {
     this.onGameTick = ({ timeLeft }) => {
       if (this.pendingState) this.pendingState = { ...this.pendingState, timeLeft };
       if (this.hudReady) this.applyTick(timeLeft);
+      // Le tic-tac ne vient que d'ici (jamais de applyState) : un seul son par seconde, et
+      // aucun pendant une pause (joueur déconnecté, chrono gelé côté serveur).
+      const second = Math.floor(timeLeft);
+      if (this.pausedSlots.length === 0 && second <= 30 && second !== this.lastTickedSecond) {
+        this.lastTickedSecond = second;
+        playTick();
+      }
     };
     /** @param {{ moduleId: string, slot: string | null, result: string }} payload */
     this.onModuleResult = (payload) => {
       if (payload.result === 'error') {
         if (!reducedMotion()) this.cameras.main.shake(320, 0.014);
         this.cameras.main.flash(260, 179, 54, 43);
+        playError();
       } else if (payload.result === 'solved') {
         this.cameras.main.flash(300, 111, 174, 151);
+        // Le coffre-fort est la dernière énigme : "game:over" (victoire) suit tout de suite,
+        // jouer "résolu" en plus ferait un doublon avec la victoire.
+        if (payload.moduleId !== 'vault') playSolved();
       }
       SCREENS[payload.moduleId]?.onResult?.(this, payload);
     };
@@ -182,6 +210,8 @@ export class GameScene extends Phaser.Scene {
       this.socket.off(EVENTS.GAME_TICK, this.onGameTick);
       this.socket.off(EVENTS.MODULE_RESULT, this.onModuleResult);
       this.socket.off(EVENTS.GAME_OVER, this.onGameOver);
+      stopAmbient();
+      if (this.updateMuteIcon) offMuteChange(this.updateMuteIcon);
     });
   }
 
@@ -241,6 +271,20 @@ export class GameScene extends Phaser.Scene {
       .setDepth(HUD_DEPTH);
     this.lamps = this.add.graphics().setDepth(HUD_DEPTH);
 
+    // Coupure du son : touche M (voir audio.js) ou ce petit bouton texte, coin bas-droit.
+    this.muteIcon = this.add
+      .text(W - 14, H - 12, isMuted() ? 'MUET' : 'SON', {
+        fontFamily: FONT_BODY,
+        fontSize: '12px',
+        color: '#8f9c94',
+      })
+      .setOrigin(1, 1)
+      .setDepth(HUD_DEPTH)
+      .setInteractive({ useHandCursor: true });
+    this.muteIcon.on('pointerdown', () => toggleMute());
+    this.updateMuteIcon = () => this.muteIcon.setText(isMuted() ? 'MUET' : 'SON');
+    onMuteChange(this.updateMuteIcon);
+
     this.pauseOverlay = this.add
       .rectangle(W / 2, H / 2, W, H, 0x050807, 0.78)
       .setDepth(PAUSE_DEPTH)
@@ -296,6 +340,9 @@ export class GameScene extends Phaser.Scene {
       this.title.setText(MODULE_TITLES[module.id] ?? genericName.toUpperCase());
       this.place.setText(PLACES[MODULE_EPOCHS[module.id]] ?? '');
       this.showModule(module.id, view);
+      // Télégramme et coffre n'ont pas d'époque dans leur config.json : on garde l'ambiance
+      // déjà lancée plutôt que de la couper.
+      setAmbientEpoch(MODULE_EPOCHS[module.id]);
     } else {
       this.title.setText('');
       this.place.setText('');
@@ -308,11 +355,23 @@ export class GameScene extends Phaser.Scene {
       this.placeBackdrop.setSize(0, 0);
     }
 
-    this.pausedSlots = state.paused ?? [];
+    const newPausedSlots = state.paused ?? [];
+    const newPausedIds = new Set(newPausedSlots.map((p) => p.slot));
+    // Un seul son par déconnexion : seulement pour les places nouvellement en pause, jamais
+    // rejoué à chaque game:state tant qu'un joueur reste déconnecté.
+    for (const id of newPausedIds) {
+      if (!this.pausedSlotIds.has(id)) playDisconnect();
+    }
+    this.pausedSlotIds = newPausedIds;
+    this.pausedSlots = newPausedSlots;
+
     const paused = this.pausedSlots.length > 0;
     this.pauseOverlay.setVisible(paused);
     this.pauseText.setVisible(paused);
     if (paused) this.renderPausedText();
+    // Pas d'ambiance pendant une pause (joueur déconnecté) ni pendant la mélodie (il faut
+    // entendre les téléphones).
+    setAmbientPlaying(!paused && module?.id !== 'melody');
   }
 
   /**

@@ -6,6 +6,7 @@ import { resolveRoom } from './room.js';
 import { SCENES, CONNECTING_SCENE_KEY } from './scenes/index.js';
 import { createSceneRouter } from './sceneRouter.js';
 import { setupRetinaDisplay } from './retinaDisplay.js';
+import { initAudio } from './audio.js';
 
 /** @type {Phaser.Types.Core.GameConfig} */
 const config = {
@@ -21,6 +22,7 @@ const game = new Phaser.Game(config);
 // Aucune scène ne démarre seule : le routeur décide laquelle est active.
 for (const { key, scene } of SCENES) game.scene.add(key, scene, false);
 setupRetinaDisplay(game);
+initAudio();
 
 // Salle : `?code=` dans l'URL, sinon l'écran crée la partie (POST /api/games), sinon `TEST` (mock).
 const room = await resolveRoom({
