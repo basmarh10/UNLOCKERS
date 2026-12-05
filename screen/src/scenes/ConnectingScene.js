@@ -27,20 +27,32 @@ export class ConnectingScene extends Phaser.Scene {
       color: '#e8dcc0',
     });
 
-    this.socket.on('connect', () => {
+    // Fonctions nommées pour pouvoir les retirer au shutdown : le socket est partagé (sceneRouter.js
+    // le garde vivant après cette scène), sans ça ces écouteurs restent après coup et appellent
+    // setText() sur ce texte, déjà détruit par Phaser.
+    this.onConnect = () => {
       this.statusText.setText("Connecté : en attente de l'état de la partie...");
-    });
-
-    this.socket.on(EVENTS.ERROR, (error) => {
+    };
+    this.onError = (/** @type {{ code: string }} */ error) => {
       this.statusText.setText(`Erreur serveur : ${error.code}`);
-    });
-
-    this.socket.on('connect_error', () => {
+    };
+    this.onConnectError = () => {
       this.statusText.setText('Serveur injoignable.');
-    });
-
-    this.socket.on('disconnect', () => {
+    };
+    this.onDisconnect = () => {
       this.statusText.setText('Déconnecté du serveur.');
+    };
+
+    this.socket.on('connect', this.onConnect);
+    this.socket.on(EVENTS.ERROR, this.onError);
+    this.socket.on('connect_error', this.onConnectError);
+    this.socket.on('disconnect', this.onDisconnect);
+
+    this.events.once('shutdown', () => {
+      this.socket.off('connect', this.onConnect);
+      this.socket.off(EVENTS.ERROR, this.onError);
+      this.socket.off('connect_error', this.onConnectError);
+      this.socket.off('disconnect', this.onDisconnect);
     });
   }
 }
