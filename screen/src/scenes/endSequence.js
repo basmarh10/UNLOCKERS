@@ -11,6 +11,7 @@
  * Un seul flash par issue (jamais de flashs répétés) ; secousse et anneaux coupés si
  * `prefers-reduced-motion` (le flash et le fondu, de simples changements d'opacité, restent).
  */
+import { playVictory, playDefeat, stopAmbient } from '../audio.js';
 
 const END_DEPTH = 50;
 
@@ -62,14 +63,17 @@ export function playEndSequence(scene, over) {
   const cy = h / 2;
   const camera = scene.cameras.main;
   camera.resetFX();
+  stopAmbient(); // coupée avant la scène Fin : jamais en même temps que la victoire/défaite
 
   if (over.result === 'won') {
     camera.flash(500, 230, 200, 130);
+    playVictory();
     if (!reducedMotion()) {
       burst(scene, { x: cx, y: cy, color: 0xc9a24a, delay: 0, maxRadius: Math.max(w, h) * 0.55 });
     }
   } else {
     camera.flash(420, 209, 66, 43);
+    playDefeat();
     if (!reducedMotion()) {
       camera.shake(500, 0.02);
       burst(scene, { x: cx, y: cy, color: 0xc9a24a, delay: 0, maxRadius: Math.max(w, h) * 0.5 });

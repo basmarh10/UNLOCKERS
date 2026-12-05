@@ -7,6 +7,7 @@ import {
   CONNECTING_SCENE_KEY,
 } from './scenes/index.js';
 import { HOLD_MS } from './scenes/endSequence.js';
+import { playLaunch } from './audio.js';
 
 /**
  * Bascule entre les scènes selon les événements du serveur (mock ou vrai).
@@ -57,6 +58,10 @@ export function createSceneRouter(game, socket, room) {
   socket.on(EVENTS.GAME_STATE, (state) => {
     lastGameState = state;
     if (state.status !== GAME_STATUS.PLAYING) return;
+    // Lobby -> Jeu (premier lancement) ou Fin -> Jeu (après « Rejouer », vrai serveur : pas de
+    // lobby entre les deux) sont de vrais lancements ; Connexion -> Jeu (page rechargée en
+    // pleine partie) n'en est pas un.
+    if (activeKey === LOBBY_SCENE_KEY || activeKey === END_SCENE_KEY) playLaunch();
     gameInProgress = true;
     restartRequested = false;
     goTo(GAME_SCENE_KEY, { state, socket });
