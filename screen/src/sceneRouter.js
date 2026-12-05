@@ -7,7 +7,7 @@ import {
   CONNECTING_SCENE_KEY,
 } from './scenes/index.js';
 import { HOLD_MS } from './scenes/endSequence.js';
-import { playLaunch } from './audio.js';
+import { playLaunch, stopEndJingle } from './audio.js';
 
 /**
  * Bascule entre les scènes selon les événements du serveur (mock ou vrai).
@@ -72,7 +72,10 @@ export function createSceneRouter(game, socket, room) {
     // permet au routeur de distinguer un vrai clic sur « Rejouer » d'une simple déconnexion.
     const endSocket = {
       emit(event, data) {
-        if (event === EVENTS.GAME_RESTART) restartRequested = true;
+        if (event === EVENTS.GAME_RESTART) {
+          restartRequested = true;
+          stopEndJingle(); // « Rejouer » avant la fin du jingle : coupure nette
+        }
         socket.emit(event, data);
       },
     };
