@@ -7,6 +7,7 @@ import { SCENES, CONNECTING_SCENE_KEY } from './scenes/index.js';
 import { createSceneRouter } from './sceneRouter.js';
 import { setupRetinaDisplay } from './retinaDisplay.js';
 import { initAudio } from './audio.js';
+import { initConnectionBanner } from './connectionBanner.js';
 
 /** @type {Phaser.Types.Core.GameConfig} */
 const config = {
@@ -35,4 +36,5 @@ if (room.created) window.history.replaceState(null, '', `?code=${room.code}`);
 
 const socket = connectToServer(room.code);
 game.scene.start(CONNECTING_SCENE_KEY, { socket });
-createSceneRouter(game, socket, room);
+const sceneRouter = createSceneRouter(game, socket, room);
+initConnectionBanner({ socket, getActiveKey: sceneRouter.getActiveKey });

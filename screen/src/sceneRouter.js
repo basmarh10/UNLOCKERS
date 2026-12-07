@@ -93,4 +93,7 @@ export function createSceneRouter(game, socket, room) {
       });
     }, hold);
   });
+
+  // Lecture seule, pour connectionBanner.js : quelle scène est affichée en ce moment.
+  return { getActiveKey: () => activeKey };
 }
