@@ -68,6 +68,8 @@ Détail des tâches et technos : [docs/REPARTITION.md](docs/REPARTITION.md)
 
 **Plan de référence (architecture, contrat d'événements, sprints, tests) : [docs/PLAN.md](docs/PLAN.md)**
 
+Comment c'est codé (serveur, temps réel, BDD, déploiement, schémas) : [docs/architecture.md](docs/architecture.md)
+
 ## Structure du dépôt
 
 ```
