@@ -24,6 +24,8 @@ let ctx = null;
 let masterGain = null;
 let unlocked = false;
 let muted = false;
+/** Vrai pendant une coupure de connexion : coupe tic-tac et ambiance (voir connectionBanner.js). */
+let connectionLost = false;
 /** @type {Array<() => void>} */
 const muteListeners = [];
 
@@ -97,7 +99,10 @@ export const playDisconnect = () =>
     tone(PAD_FREQUENCIES[1], 0.18, 0, 'sine');
     tone(PAD_FREQUENCIES[0], 0.3, 0.15, 'sine');
   });
-export const playTick = () => playKit(() => tone(1100, 0.05, 0, 'square'));
+export const playTick = () => playKit(() => {
+  if (connectionLost) return;
+  tone(1100, 0.05, 0, 'square');
+});
 
 // ── Explosion (bruit, contexte propre : kit n'a pas de bruit blanc) ────────
 
@@ -290,7 +295,7 @@ function reconcileAmbient() {
     ambientVoice = startVoice(desiredEpoch);
   }
   if (ambientVoice && ctx) {
-    const target = desiredPlaying ? AMBIENT_VOLUME : 0;
+    const target = desiredPlaying && !connectionLost ? AMBIENT_VOLUME : 0;
     const now = ctx.currentTime;
     ambientVoice.gain.gain.cancelScheduledValues(now);
     ambientVoice.gain.gain.setValueAtTime(ambientVoice.gain.gain.value, now);
@@ -307,6 +312,16 @@ export function setAmbientEpoch(epoch) {
 /** @param {boolean} playing */
 export function setAmbientPlaying(playing) {
   desiredPlaying = playing;
+  reconcileAmbient();
+}
+
+/**
+ * Pendant une coupure de connexion (voir connectionBanner.js) : coupe le tic-tac et ramène
+ * l'ambiance à 0 sans la stopper (elle reprend normalement une fois la reconnexion résolue).
+ * @param {boolean} lost
+ */
+export function setConnectionLost(lost) {
+  connectionLost = lost;
   reconcileAmbient();
 }
 
