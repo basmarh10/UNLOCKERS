@@ -99,10 +99,11 @@ export const playDisconnect = () =>
     tone(PAD_FREQUENCIES[1], 0.18, 0, 'sine');
     tone(PAD_FREQUENCIES[0], 0.3, 0.15, 'sine');
   });
-export const playTick = () => playKit(() => {
-  if (connectionLost) return;
-  tone(1100, 0.05, 0, 'square');
-});
+export const playTick = () =>
+  playKit(() => {
+    if (connectionLost) return;
+    tone(1100, 0.05, 0, 'square');
+  });
 
 // ── Explosion (bruit, contexte propre : kit n'a pas de bruit blanc) ────────
 
