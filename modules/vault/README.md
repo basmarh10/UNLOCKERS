@@ -7,8 +7,8 @@ Fiche complète (mécanique, répartition 2/3/4 joueurs) : [docs/modules/vault.m
 |---|---|
 | `config.json` | id `vault`, 2 à 4 joueurs, **final** (verrouillé tant que les 4 autres ne sont pas résolus) |
 | `server.js` | génération, vues, actions, chrono du maintien (**contient la solution, jamais envoyé au client**) |
-| `screen.js` | rendu Phaser : `render(scene, view)`, `onResult(scene, result)` (Sara, à faire) |
-| `phone.js` | rendu DOM : `render(container, view, send)` (Alan, à faire) |
+| `screen.js` | rendu Phaser : `render(scene, view)`, `onResult(scene, result)` (Sara) |
+| `phone.js` | rendu DOM : `render(container, view, send)` (Alan) |
 | `vault.test.js` | tests Vitest (`npm test`) |
 
 ## Solution en bref
