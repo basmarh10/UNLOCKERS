@@ -122,6 +122,13 @@ export class Game {
 
   /**
    * LOBBY → PLAYING : génère les modules et met le premier en focus.
+   *
+   * Je passe par `publicPlayers()` parce qu'il trie par place : l'ordre de `slots` compte,
+   * les modules distribuent leurs infos selon le rang dans ce tableau. Seuls les joueurs
+   * connectés reçoivent une place dans la partie.
+   * Je recrée le rng à partir de la graine juste avant `pickModules` et les `setup` : comme
+   * ça, même graine = mêmes modules et mêmes énigmes, ce qui permet de rejouer exactement
+   * une partie où un bug est apparu.
    * @returns {{ ok: true } | Refusal}
    */
   start() {
@@ -188,6 +195,12 @@ export class Game {
 
   /**
    * Action d'un joueur sur le module en focus.
+   *
+   * Si le module lance une exception, j'ai choisi de refuser l'action sans compter d'erreur :
+   * un message mal formé ou un bug dans un module ne doit pas coûter une vie à l'équipe.
+   * Une vraie mauvaise réponse, c'est au module de la signaler avec `result: 'error'`.
+   * Je passe une copie de `slots` pour qu'un module ne puisse pas modifier la liste de la
+   * partie par accident.
    * @param {Slot} slot
    * @param {string} moduleId
    * @param {unknown} action contenu libre, interprété par le module
@@ -240,6 +253,12 @@ export class Game {
    * Une seconde passe (rien pendant une pause). Les modules qui ont un hook `tick` sont
    * appelés ; leurs résultats sont dans `tickResults`. Renvoie `true` si cette seconde
    * termine la partie (chrono à 0, ou module final résolu par son chrono).
+   *
+   * Pendant une pause, rien n'avance, ni le chrono ni les minuteries des modules : sinon le
+   * maintien de 3 s du coffre-fort pourrait aboutir pendant qu'un joueur est absent.
+   * Attention à l'ordre : je fais tourner les modules AVANT de tester le chrono. Si le final
+   * s'ouvre pendant la toute dernière seconde, `over` est déjà « gagné » et on ne le
+   * transforme pas en défaite au temps (`finish` ignore le deuxième appel).
    * @returns {boolean}
    */
   tick() {
@@ -278,6 +297,11 @@ export class Game {
    * Un joueur de la partie se déconnecte : pause jusqu'à son retour ou l'échéance.
    * @param {Slot} slot
    * @returns {number | null} échéance (ms), ou `null` si rien à faire (pas en partie, place inconnue)
+   *
+   * Plusieurs joueurs peuvent être attendus en même temps : la partie reste en pause tant que
+   * `waitingFor` n'est pas vide. Je ne remets `redistributedInPause` à zéro qu'au début d'une
+   * NOUVELLE pause, pour que `game:resumed` annonce une redistribution même si elle a eu lieu
+   * pendant qu'on attendait encore quelqu'un d'autre.
    */
   pause(slot) {
     if (!this.isPlaying || !this.slots.includes(slot)) return null;
@@ -302,6 +326,14 @@ export class Game {
    * aux places restantes. Moins de 2 places → défaite.
    * @param {Slot} slot
    * @returns {{ resumed: boolean }} `resumed` : la partie repart (plus personne à attendre)
+   *
+   * Je retire la place de `slots` AVANT d'appeler `redistribute` : les modules reçoivent
+   * directement la nouvelle liste et redonnent les infos selon le rang de chacun.
+   * Les modules résolus ne sont pas touchés (plus rien à lire dessus).
+   * Si un module plante pendant la redistribution, je le note dans la console et je continue :
+   * je préfère un module un peu bancal à une partie bloquée en pause pour tout le monde.
+   * Cas limite : si un autre joueur est encore attendu, `resumed` vaut `false` et la pause
+   * continue.
    */
   dropSlot(slot) {
     this.waitingFor.delete(slot);
