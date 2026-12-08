@@ -52,9 +52,14 @@ const screenRoom = (/** @type {string} */ code) => `${code}:screen`;
  * @param {readonly import('../game/moduleLoader.js').ModuleEntry[]} deps.registry
  * @param {import('../game/Game.js').GameRules} deps.rules
  * @param {number} deps.tickMs
+ * @param {number} deps.roomIdleMs délai sans aucune connexion avant de supprimer une salle
+ * @param {number} deps.roomSweepMs intervalle entre deux vérifications des salles vides
  * @returns {{ dispose: () => void }}
  */
-export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) {
+export function registerHandlers(
+  io,
+  { rooms, store, registry, rules, tickMs, roomIdleMs, roomSweepMs },
+) {
   /** Chronos en cours : code de salle → intervalle. */
   const timers = new Map();
   /** Attentes de reconnexion : `<code>:<slot>` → minuteur de 60 s. */
@@ -282,6 +287,40 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     if (room.game) broadcastGame(room);
   };
 
+  /** Salles sans aucun socket : code → depuis quand (ms). */
+  const emptySince = new Map();
+
+  /**
+   * Supprime les salles où plus personne n'est connecté depuis `roomIdleMs`.
+   *
+   * Revue du 08/12 : chaque chargement de l'écran crée une salle (POST /api/games) et rien ne
+   * les supprimait, donc la mémoire grossissait jusqu'au redémarrage. Je me base sur les
+   * sockets présents dans la room Socket.IO plutôt que sur le statut : une salle « playing »
+   * sans personne a de toute façon fini en défaite au bout des 60 s de grâce.
+   * Le compteur ne démarre qu'au premier passage où la salle est vide, donc une salle tout
+   * juste créée (l'écran n'a pas encore fait screen:join) a au moins `roomIdleMs` devant elle.
+   * La base garde l'historique : seule la copie en mémoire disparaît, et un téléphone qui
+   * revient ensuite reçoit GAME_NOT_FOUND.
+   */
+  const sweepRooms = () => {
+    const now = Date.now();
+    for (const room of [...rooms.rooms.values()]) {
+      if ((io.sockets.adapter.rooms.get(room.code)?.size ?? 0) > 0) {
+        emptySince.delete(room.code);
+        continue;
+      }
+      const since = emptySince.get(room.code) ?? now;
+      emptySince.set(room.code, since);
+      if (now - since < roomIdleMs) continue;
+      stopTimer(room.code);
+      clearRoomGrace(room.code);
+      emptySince.delete(room.code);
+      rooms.delete(room.code);
+    }
+  };
+  const sweeper = setInterval(sweepRooms, roomSweepMs);
+  sweeper.unref?.(); // ne doit pas empêcher Node de s'arrêter
+
   io.on('connection', (socket) => {
     const data = /** @type {SocketData} */ (socket.data);
     const fail = (/** @type {import('@unlockers/shared/types.js').ErrorCode} */ code) =>
@@ -466,6 +505,7 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
   return {
     /** Arrête tous les chronos (fermeture du serveur, fin des tests). */
     dispose() {
+      clearInterval(sweeper);
       for (const code of [...timers.keys()]) stopTimer(code);
       for (const timer of graceTimers.values()) clearTimeout(timer);
       graceTimers.clear();
