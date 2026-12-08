@@ -52,6 +52,11 @@ const METHODS = ['saveGame', 'savePlayer', 'saveModules', 'logEvent'];
 /**
  * Enveloppe un store pour qu'une erreur de base de données ne fasse jamais planter une partie.
  * Les méthodes absentes deviennent des fonctions vides.
+ *
+ * J'ai préféré envelopper le store une fois ici plutôt que de mettre des try/catch partout
+ * dans `handlers.js` : on ne peut pas en oublier un. Attention : ce try/catch ne protège que
+ * parce que better-sqlite3 est synchrone. Avec un driver asynchrone, une promesse rejetée
+ * passerait à travers sans être attrapée.
  * @param {Partial<GameStore>} store
  * @returns {GameStore}
  */

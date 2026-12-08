@@ -80,6 +80,9 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
   /**
    * Un autre socket est-il encore connecté pour ce joueur ? (Le téléphone s'est reconnecté
    * sur un nouveau socket avant que le serveur ne remarque la coupure de l'ancien.)
+   * Sur mobile, c'est le cas le plus fréquent : quand le réseau coupe sans prévenir, le
+   * serveur ne s'en aperçoit qu'au ping raté (jusqu'à ~45 s avec les réglages par défaut de
+   * Socket.IO), souvent bien après le retour du téléphone.
    * @param {string} code
    * @param {string} playerId
    * @param {string} exceptSocketId
@@ -137,7 +140,16 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     store.logEvent(room, GAME_EVENT.OVER, room.game.over);
   };
 
-  /** Démarre le chrono de la salle : game:tick chaque seconde, game:over à 0. */
+  /**
+   * Démarre le chrono de la salle : game:tick chaque seconde, game:over à 0.
+   *
+   * Un `setInterval` par salle, mais c'est `Game.tick()` qui décide de tout ; ici je ne fais
+   * que diffuser. J'arrête d'abord l'ancien chrono : sans ça, « Rejouer » empilerait deux
+   * intervalles et le temps filerait deux fois plus vite.
+   * Pendant une pause, je laisse l'intervalle tourner à vide plutôt que de l'arrêter : c'est
+   * plus simple que de le relancer au bon moment, et on ne risque pas d'en oublier un.
+   * `tickMs` n'est différent de 1000 que dans les tests (partie de 5 min jouée en quelques ms).
+   */
   const startTimer = (/** @type {Room} */ room) => {
     stopTimer(room.code);
     const timer = setInterval(() => {
@@ -274,6 +286,14 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       if (room.game) socket.emit(EVENTS.GAME_STATE, room.game.gameState());
     });
 
+    // Sert à la fois à rejoindre et à revenir : c'est le playerId qui fait la différence,
+    // jamais le pseudo (deux joueurs peuvent s'appeler pareil).
+    // Attention à l'ordre : je remplis `data` et je rejoins la room AVANT de diffuser, sinon
+    // le téléphone qui revient raterait son propre lobby:update.
+    // Cas vu en partie test (coupure de ~10 s) : socket.io-client renvoie les actions tapées
+    // pendant la coupure AVANT ce player:join. Elles arrivent sur un socket que je ne connais
+    // pas encore et reçoivent INVALID_ACTION. C'est normal ici ; c'est au téléphone de ne pas
+    // prendre cette erreur pour un échec de reconnexion (server/tests/reconnect10s.socket.test.js).
     socket.on(EVENTS.PLAYER_JOIN, (payload) => {
       const parsed = playerJoinSchema.safeParse(payload);
       if (!parsed.success) return fail(ERROR_CODES.INVALID_PAYLOAD);
@@ -387,6 +407,9 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       else broadcastGame(room);
     });
 
+    // En lobby, `room.disconnect` libère la place tout de suite (pas de pause avant le
+    // lancement) : un joueur qui coupe pendant le lobby revient comme un nouveau joueur, et
+    // peut-être sur une autre place. En partie, il garde sa place et j'arme le minuteur de 60 s.
     socket.on('disconnect', () => {
       if (data.role !== 'phone' || !data.code || !data.playerId) return;
       const room = rooms.get(data.code);

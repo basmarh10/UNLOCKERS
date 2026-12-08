@@ -173,6 +173,13 @@ function refuse(reason) {
 
 /** @type {import('@unlockers/shared/types.js').ModuleDefinition<TelegramState>} */
 export default {
+  // Génération du télégramme. Tout passe par `rng` : même graine, même télégramme.
+  // - Les codes sont uniques (boucle `while`) : sinon deux caractères pourraient partager un
+  //   code et l'énigme aurait deux réponses possibles.
+  // - Le code télégraphique est trié par numéro, pas dans l'ordre du message : sinon la
+  //   position des lignes donnerait la réponse sans rien déchiffrer.
+  // - J'interdis la clé 0000 : les groupes seraient alors les codes en clair et l'étape
+  //   « retirer la clé » ne servirait à rien.
   setup({ slots, rng }) {
     const picked = MESSAGES[randomInt(MESSAGES.length, rng)];
     const message = [...picked.text];
