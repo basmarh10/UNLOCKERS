@@ -259,6 +259,29 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     );
   };
 
+  /**
+   * Le joueur `playerId` n'a plus de connexion dans la salle `code` : son socket s'est fermé,
+   * ou il est parti rejoindre une autre salle avec le même socket. Dans les deux cas, c'est
+   * une déconnexion : place libérée en lobby, pause de 60 s en partie.
+   * @param {string} code
+   * @param {string} playerId
+   * @param {string} socketId socket qui s'en va (ignoré par `hasOtherSocket`)
+   */
+  const releasePlayer = (code, playerId, socketId) => {
+    const room = rooms.get(code);
+    if (!room) return;
+    // Déjà revenu sur un autre socket : l'ancien qui se ferme ne compte pas
+    if (hasOtherSocket(room.code, playerId, socketId)) return;
+    const player = room.disconnect(playerId);
+    if (!player) return;
+    store.savePlayer(room, player);
+    store.logEvent(room, GAME_EVENT.PLAYER_DISCONNECTED, { slot: player.slot });
+    broadcastLobby(room);
+    // En partie : pause et attente de 60 s ; l'écran affiche « P2 déconnecté… »
+    if (room.status === GAME_STATUS.PLAYING) pauseForPlayer(room, player);
+    if (room.game) broadcastGame(room);
+  };
+
   io.on('connection', (socket) => {
     const data = /** @type {SocketData} */ (socket.data);
     const fail = (/** @type {import('@unlockers/shared/types.js').ErrorCode} */ code) =>
@@ -275,9 +298,20 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     socket.on(EVENTS.SCREEN_JOIN, (payload) => {
       const parsed = screenJoinSchema.safeParse(payload);
       if (!parsed.success) return fail(ERROR_CODES.INVALID_PAYLOAD);
+      // Un socket garde le rôle qu'il a pris en premier. Revue du 08/12 : sans ce refus, un
+      // téléphone pouvait se déclarer écran, lancer la partie et lire game:state (les vues
+      // écran de tous les modules). Attention : ça n'empêche pas un client neuf de faire
+      // screen:join avec le code ; pour ça il faudrait une clé d'écran (à voir avec Sara).
+      if (data.role === 'phone') return fail(ERROR_CODES.INVALID_ACTION);
       const room = rooms.get(parsed.data.code);
       if (!room) return fail(ERROR_CODES.GAME_NOT_FOUND);
 
+      // Écran qui passe à une autre salle : il ne doit plus recevoir les messages de l'ancienne
+      // (socket.leave ne prend qu'une room à la fois, contrairement à socket.join)
+      if (data.code && data.code !== room.code) {
+        socket.leave(data.code);
+        socket.leave(screenRoom(data.code));
+      }
       data.role = 'screen';
       data.code = room.code;
       socket.join([room.code, screenRoom(room.code)]);
@@ -297,6 +331,7 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     socket.on(EVENTS.PLAYER_JOIN, (payload) => {
       const parsed = playerJoinSchema.safeParse(payload);
       if (!parsed.success) return fail(ERROR_CODES.INVALID_PAYLOAD);
+      if (data.role === 'screen') return fail(ERROR_CODES.INVALID_ACTION);
       const room = rooms.get(parsed.data.code);
       if (!room) return fail(ERROR_CODES.GAME_NOT_FOUND);
 
@@ -307,9 +342,21 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       if (!result.ok) return fail(result.code);
 
       const { player } = result;
+      // Même socket, autre salle (ex. le joueur tape un nouveau code sans recharger la page).
+      // Revue du 08/12 : avant, il restait « connecté » dans l'ancienne salle (joueur fantôme qui
+      // comptait pour « Lancer ») et recevait encore ses messages. Je ne libère l'ancienne place
+      // qu'ici, APRÈS l'accord de la nouvelle salle : si elle refuse, le joueur garde sa place.
+      const previous =
+        data.role === 'phone' && data.code && data.playerId && data.code !== room.code
+          ? { code: data.code, playerId: data.playerId }
+          : null;
       data.role = 'phone';
       data.code = room.code;
       data.playerId = player.playerId;
+      if (previous) {
+        socket.leave(previous.code);
+        releasePlayer(previous.code, previous.playerId, socket.id);
+      }
       socket.join(room.code);
       store.savePlayer(room, player);
       store.logEvent(
@@ -412,18 +459,7 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     // peut-être sur une autre place. En partie, il garde sa place et j'arme le minuteur de 60 s.
     socket.on('disconnect', () => {
       if (data.role !== 'phone' || !data.code || !data.playerId) return;
-      const room = rooms.get(data.code);
-      if (!room) return;
-      // Déjà revenu sur un autre socket : l'ancien qui se ferme ne compte pas
-      if (hasOtherSocket(room.code, data.playerId, socket.id)) return;
-      const player = room.disconnect(data.playerId);
-      if (!player) return;
-      store.savePlayer(room, player);
-      store.logEvent(room, GAME_EVENT.PLAYER_DISCONNECTED, { slot: player.slot });
-      broadcastLobby(room);
-      // En partie : pause et attente de 60 s ; l'écran affiche « P2 déconnecté… »
-      if (room.status === GAME_STATUS.PLAYING) pauseForPlayer(room, player);
-      if (room.game) broadcastGame(room);
+      releasePlayer(data.code, data.playerId, socket.id);
     });
   });
 
