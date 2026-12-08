@@ -117,6 +117,8 @@ La conception des mécaniques de chaque module (ce que voit chaque place, ce que
 
 ## Architecture
 
+> Le détail de l'implémentation (découpage du serveur, schémas Mermaid, choix techniques, limites) est dans [architecture.md](architecture.md).
+
 ```
 [Écran commun]  Phaser 3 ───────┐
                                 ├── Socket.IO + REST ──> [Serveur Node.js + Express] ──> [SQLite / Drizzle]
