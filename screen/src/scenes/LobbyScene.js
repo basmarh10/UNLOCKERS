@@ -48,7 +48,10 @@ const COLORS = Object.freeze({
 /** Couleurs des places (docs/modules/README.md, « Personnages et places »), comme la scène Fin. */
 const SLOT_COLORS = Object.freeze({ P1: '#3EF0FF', P2: '#FFD23E', P3: '#FF3EA5', P4: '#3EFF8B' });
 
-const QR_SIZE = 210;
+const QR_SIZE = 170;
+/** Cartouche « adresse + code » sous le QR, et taille prévue de l'adresse (px). */
+const JOIN_PLATE_WIDTH = 420;
+const ADDRESS_FONT_SIZE = 26;
 
 /** Attend les polices (2,5 s max) : un texte Phaser dessiné trop tôt garde la police de secours. */
 function fontsReady() {
@@ -131,35 +134,58 @@ function drawLobby(scene, data) {
     .setOrigin(0.5);
 
   // ── Colonne gauche : QR, adresse, code ───────────────────────────────────
+  // Retour de la partie test : projetée en salle, l'adresse en 15px ne se lisait pas du fond.
+  // J'ai réduit un peu le QR (il se scanne de près de toute façon) pour donner la place à un
+  // cartouche « adresse + code » lisible de loin.
   const leftX = 250;
-  const qrY = 230;
+  const qrY = 210;
   scene.add
     .rectangle(leftX, qrY, QR_SIZE + 24, QR_SIZE + 24, COLORS.paperHex)
     .setStrokeStyle(2, COLORS.goldHex);
   if (room) loadQr(scene, room.code, leftX, qrY);
 
+  const plateTop = qrY + QR_SIZE / 2 + 22;
   scene.add
-    .text(leftX, qrY + QR_SIZE / 2 + 34, room ? shortAddress(room.joinUrl) : '', {
+    .rectangle(leftX, plateTop + 90, JOIN_PLATE_WIDTH, 180, COLORS.card)
+    .setStrokeStyle(1, COLORS.goldHex, 0.5);
+  scene.add
+    .text(leftX, plateTop + 16, 'OU TAPEZ L’ADRESSE', {
       fontFamily: FONT_BODY,
-      fontSize: '15px',
+      fontSize: '13px',
+      color: COLORS.muted,
+    })
+    .setOrigin(0.5)
+    .setLetterSpacing?.(2);
+  const address = scene.add
+    .text(leftX, plateTop + 44, room ? shortAddress(room.joinUrl) : '', {
+      fontFamily: FONT_BODY,
+      fontSize: `${ADDRESS_FONT_SIZE}px`,
+      fontStyle: 'bold',
       color: COLORS.paper,
     })
     .setOrigin(0.5);
+  // Attention : sur Render l'adresse est bien plus longue qu'en local
+  // (« unlockers-xxxx.onrender.com/play ») : je réduis la police plutôt que de déborder.
+  const maxAddressWidth = JOIN_PLATE_WIDTH - 24;
+  if (address.width > maxAddressWidth) {
+    address.setFontSize(Math.floor((ADDRESS_FONT_SIZE * maxAddressWidth) / address.width));
+  }
   scene.add
-    .text(leftX, qrY + QR_SIZE / 2 + 62, 'CODE', {
+    .text(leftX, plateTop + 78, 'PUIS LE CODE', {
       fontFamily: FONT_BODY,
-      fontSize: '12px',
+      fontSize: '13px',
       color: COLORS.muted,
     })
-    .setOrigin(0.5);
+    .setOrigin(0.5)
+    .setLetterSpacing?.(2);
   scene.add
-    .text(leftX, qrY + QR_SIZE / 2 + 96, room?.code ?? '····', {
+    .text(leftX, plateTop + 128, room?.code ?? '····', {
       fontFamily: FONT_TYPE,
-      fontSize: '48px',
+      fontSize: '64px',
       color: COLORS.gold,
     })
     .setOrigin(0.5)
-    .setLetterSpacing?.(10);
+    .setLetterSpacing?.(14);
 
   // ── Colonne droite : équipe, état, bouton ────────────────────────────────
   const rightX = 680;
