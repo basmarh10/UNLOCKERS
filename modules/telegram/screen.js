@@ -31,7 +31,8 @@ export const PAPER = Object.freeze({ width: WIDTH, height: HEIGHT, margin: MARGI
 const FONT_SIZES = Object.freeze({ groups: 40, received: 36, decoded: 22 });
 
 /**
- * Réduit la police d'un texte jusqu'à ce qu'il tienne dans `maxWidth`.
+ * Réduit la police d'un texte pour qu'il tienne dans `maxWidth`, en une seule fois et en
+ * proportion (la largeur d'une police à chasse fixe suit sa taille).
  *
  * Cas vu en partie test : les 4 groupes en 40px faisaient ~530px pour un papier de 520px,
  * et ça dépassait sur la salle. Je repars toujours de la taille prévue, sinon un texte
