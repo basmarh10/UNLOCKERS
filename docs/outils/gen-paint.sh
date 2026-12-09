@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Génère une image avec Codex CLI, style « concept art peint » (Néo-Paris). Usage : gen-paint.sh <nom.png> <prompt.txt> [réf ...]
+# Génère une image, style « concept art peint » (Néo-Paris). Usage : gen-paint.sh <nom.png> <prompt.txt> [réf ...]
 set -u
 OUT_DIR="${OUT_DIR:-./images-generees}"
 mkdir -p "$OUT_DIR"

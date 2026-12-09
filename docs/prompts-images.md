@@ -22,7 +22,7 @@
 
 1. Écrire le prompt avec le modèle du guide de style (bloc de style, palette de l'époque, sujet, contraintes).
 2. Joindre l'image de référence de l'époque.
-3. Avec Codex : `codex exec --skip-git-repo-check --image=<référence.png> -- "<prompt>"`.
+3. Générer : `codex exec --skip-git-repo-check --image=<référence.png> -- "<prompt>"`.
 4. Optimiser : `python docs/outils/optimize.py <entrée.png> <sortie.webp> <largeur> [rogner]` (décor : 1280, objet : 256 et `rogner`).
 5. Néo-Paris (concept art peint) : `bash docs/outils/gen-paint.sh <nom.png> <prompt.txt> [référence.png]` (les images sortent dans `OUT_DIR`, par défaut `./images-generees`, à ne pas commiter).
 6. Déclarer l'image dans le `screen.js` du module (constante `IMAGES`).
