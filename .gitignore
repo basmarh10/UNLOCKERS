@@ -15,6 +15,3 @@ data/
 *.db
 *.db-shm
 *.db-wal
-
-# Réglages locaux des outils de développement (propres à chaque poste)
-.claude/
