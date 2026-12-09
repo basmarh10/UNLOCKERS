@@ -79,4 +79,4 @@ Logique de Basma, écran de Sara : inchangé par cette refonte.
 
 ## Ordre de travail proposé
 1. Pharmacie (fait) · 2. Pigments · 3. Mélodie · 4. Morgue · 5. Hologrammes · 6. Codex · 7. Drones · 8. Engrenages · 9. Standard (selon la décision sur le télégramme).
-Chaque énigme : fiche → code par Codex → relecture et test à l'écran par Claude → commit.
+Chaque énigme : fiche → code par Codex → relecture et test à l'écran → commit.
