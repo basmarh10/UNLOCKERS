@@ -27,18 +27,24 @@ export function formatDuration(seconds) {
  * Textes de la scène Fin.
  * @param {import('@unlockers/shared/types.js').GameOverPayload} over
  * @param {number} [maxErrors]
- * @returns {{ won: boolean, title: string, reason: string, time: string, errors: string }}
+ * @returns {{
+ *   won: boolean, title: string, reason: string, time: string, errors: string,
+ *   timeValue: string, errorsValue: string,
+ * }}
  */
 export function endSummary(over, maxErrors) {
   const won = over.result === GAME_RESULT.WON;
+  const timeValue = formatDuration(over.time);
+  const errorsValue = maxErrors === undefined ? `${over.errors}` : `${over.errors} / ${maxErrors}`;
   return {
     won,
     title: won ? 'MISSION RÉUSSIE' : 'MISSION ÉCHOUÉE',
     reason: REASON_LABELS[over.reason] ?? '',
-    time: `Temps : ${formatDuration(over.time)}`,
-    errors:
-      maxErrors === undefined
-        ? `Erreurs : ${over.errors}`
-        : `Erreurs : ${over.errors} / ${maxErrors}`,
+    time: `Temps : ${timeValue}`,
+    errors: `Erreurs : ${errorsValue}`,
+    // Valeur seule (sans le label), pour les deux blocs TEMPS/ERREURS de la maquette noir et or
+    // (EndScene.js) : `time`/`errors` ci-dessus restent inchangés pour ne rien casser ailleurs.
+    timeValue,
+    errorsValue,
   };
 }
