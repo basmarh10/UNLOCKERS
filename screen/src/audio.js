@@ -2,15 +2,15 @@
 import { tone, sfx, PAD_FREQUENCIES } from '../../modules/kit/audio.js';
 
 /**
- * Sons de l'écran commun, générés en Web Audio (aucun fichier).
+ * Sons de l'écran commun, générés en Web Audio, et voix MP3 de Kleïs.
  *
  * Réutilise `modules/kit/audio.js` (jamais modifié) pour les sons brefs qui lui ressemblent
  * déjà : erreur, résolu, victoire, lancement, déconnexion. Limite connue : kit n'expose pas de
  * gain maître, donc un son déjà lancé ne peut pas être coupé en vol — seul son déclenchement
  * peut être empêché (sons de moins de 0,5 s, sans conséquence à l'oreille).
  *
- * L'ambiance et l'explosion utilisent notre propre `AudioContext` + gain maître, pour pouvoir
- * les couper net (mute, fin de partie) même en cours de lecture.
+ * L'ambiance, l'explosion et Kleïs passent par notre `AudioContext` et son gain maître,
+ * pour pouvoir les couper même en cours de lecture.
  *
  * Le navigateur bloque tout son avant un geste (clic ou touche) : un seul couple d'écouteurs
  * `document` (pointerdown + keydown, once) débloque tout. Avant ce geste, AUCUN son n'est joué,
@@ -24,8 +24,12 @@ let ctx = null;
 let masterGain = null;
 let unlocked = false;
 let muted = false;
-/** Vrai pendant une coupure de connexion : coupe tic-tac et ambiance (voir connectionBanner.js). */
+/** Vrai pendant une coupure de connexion : coupe le tic-tac, l'ambiance et Kleïs. */
 let connectionLost = false;
+/** @type {HTMLAudioElement | null} */
+let narrationAudio = null;
+/** @type {(() => void) | undefined} */
+let narrationAudioListener;
 /** @type {Array<() => void>} */
 const muteListeners = [];
 
@@ -45,6 +49,7 @@ function unlock() {
   unlocked = true;
   ensureContext()?.resume();
   reconcileAmbient();
+  narrationAudioListener?.();
 }
 
 /** À appeler une seule fois, depuis `main.js`. */
@@ -77,6 +82,21 @@ export function toggleMute() {
   // Un jingle en cours ne doit pas reprendre en plein milieu si on redémute plus tard.
   if (muted) stopEndJingle();
   for (const cb of muteListeners) cb();
+}
+
+/** Kleïs réutilise le même élément, raccordé une seule fois au gain maître. */
+export function getNarrationAudio() {
+  if (!unlocked || connectionLost || !ctx || !masterGain) return null;
+  if (!narrationAudio) {
+    narrationAudio = new Audio();
+    ctx.createMediaElementSource(narrationAudio).connect(masterGain);
+  }
+  return narrationAudio;
+}
+
+/** @param {() => void} cb */
+export function onNarrationAudioChange(cb) {
+  narrationAudioListener = cb;
 }
 
 // ── Sons brefs (réutilisent modules/kit/audio.js) ──────────────────────────
@@ -245,6 +265,8 @@ const EPOCH_VOICES = {
   'neo-paris-2087': { freqs: [220, 233.08], type: 'sawtooth', filter: 1600 },
 };
 const AMBIENT_VOLUME = 0.05;
+// Alan, 09/12 : la musique gênait la voix de Kleïs, on la baisse beaucoup plus.
+const AMBIENT_DUCKING = 0.12;
 const AMBIENT_FADE = 0.4;
 
 /** @type {{ oscs: OscillatorNode[], gain: GainNode, epoch: string } | null} */
@@ -252,6 +274,7 @@ let ambientVoice = null;
 /** @type {string | null} module focus sans époque (télégramme, coffre) : on garde la précédente */
 let desiredEpoch = null;
 let desiredPlaying = true;
+let ambientDucked = false;
 
 /** @param {NonNullable<typeof ambientVoice>} voice */
 function stopVoice(voice) {
@@ -296,7 +319,8 @@ function reconcileAmbient() {
     ambientVoice = startVoice(desiredEpoch);
   }
   if (ambientVoice && ctx) {
-    const target = desiredPlaying && !connectionLost ? AMBIENT_VOLUME : 0;
+    const volume = AMBIENT_VOLUME * (ambientDucked ? AMBIENT_DUCKING : 1);
+    const target = desiredPlaying && !connectionLost ? volume : 0;
     const now = ctx.currentTime;
     ambientVoice.gain.gain.cancelScheduledValues(now);
     ambientVoice.gain.gain.setValueAtTime(ambientVoice.gain.gain.value, now);
@@ -316,14 +340,22 @@ export function setAmbientPlaying(playing) {
   reconcileAmbient();
 }
 
+/** @param {boolean} ducked */
+export function setAmbientDucked(ducked) {
+  if (ambientDucked === ducked) return;
+  ambientDucked = ducked;
+  reconcileAmbient();
+}
+
 /**
- * Pendant une coupure de connexion (voir connectionBanner.js) : coupe le tic-tac et ramène
- * l'ambiance à 0 sans la stopper (elle reprend normalement une fois la reconnexion résolue).
+ * Pendant une coupure de connexion (voir connectionBanner.js) : coupe le tic-tac et met
+ * l'ambiance et Kleïs en sourdine jusqu'à la reprise.
  * @param {boolean} lost
  */
 export function setConnectionLost(lost) {
   connectionLost = lost;
   reconcileAmbient();
+  narrationAudioListener?.();
 }
 
 /** Coupe net (fin de partie, shutdown de GameScene) : ne doit jamais se superposer après « Rejouer ». */

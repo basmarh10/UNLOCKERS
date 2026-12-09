@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PAD_FREQUENCIES, playPads, tone } from '../kit/audio.js';
+import { PAD_FREQUENCIES, playPads, whistleNote } from '../kit/audio.js';
 import { createRng } from '../kit/rng.js';
 import { PAD_SHAPES, render as renderPhone } from './phone.js';
 import { render as renderScreen } from './screen.js';
@@ -8,7 +8,7 @@ import melody, { PADS, debug, lengthFor, segments } from './server.js';
 vi.mock('../kit/audio.js', async (importOriginal) => ({
   ...(await importOriginal()),
   playPads: vi.fn(),
-  tone: vi.fn(),
+  whistleNote: vi.fn(),
 }));
 
 const SLOT_SETS = { 2: ['P1', 'P2'], 3: ['P1', 'P2', 'P3'], 4: ['P1', 'P2', 'P3', 'P4'] };
@@ -215,7 +215,7 @@ describe('téléphones de mélody', () => {
       expect(sound.textContent).toContain('Monte le son et coupe le mode silencieux');
       sound.find('button', 'Tester le son').events.click();
     }
-    expect(tone.mock.calls).toEqual(slots.map(() => [PAD_FREQUENCIES[1], 0.2]));
+    expect(whistleNote.mock.calls).toEqual(slots.map(() => [PAD_FREQUENCIES[1], 0.3]));
   });
 
   it('laisse chaque auditeur rejouer son propre morceau à tout moment', () => {
@@ -265,7 +265,7 @@ it('affiche l’objectif et le rappel sonore sur deux lignes distinctes dans l�
   );
   expect(addText.mock.calls.map(([, , text]) => text)).toEqual([
     'SERRURE VOCALE',
-    '4 notes',
+    '6 notes',
     'Recomposez la mélodie pour ouvrir la porte.',
     'Montez le son de vos téléphones',
   ]);

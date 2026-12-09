@@ -704,11 +704,17 @@ Carte de rôle :
 
 **But.** La porte s'ouvre avec la mélodie du Cartographe. Les auditeurs entendent chacun un morceau. Le musicien retrouve les notes à l'oreille, puis envoie la mélodie complète sur ses quatre pads.
 
-**Répartition.** Le musicien est la deuxième place. `segments` coupe la mélodie en morceaux consécutifs, un par auditeur. `lengthFor` donne 3, 4 ou 5 notes.
+**Répartition.** Le musicien est la deuxième place. `segments` coupe la mélodie en morceaux consécutifs, un par auditeur. Depuis le 9 décembre au soir, la mélodie est plus longue et sifflée (voir la section 8.4) : `lengthFor` donne 5, 6 ou 7 notes.
 
-- 2 joueurs : P1 écoute les 3 notes, P2 joue.
-- 3 joueurs : P1 et P3 écoutent 2 notes chacun, P2 joue les 4 notes.
-- 4 joueurs : P1 et P3 écoutent 2 notes chacun, P4 en écoute 1, P2 joue les 5 notes.
+**`modules/melody/server.js`**, ligne 30 :
+
+```js
+export const lengthFor = (/** @type {number} */ n) => (n <= 2 ? 5 : n === 3 ? 6 : 7);
+```
+
+- 2 joueurs : P1 écoute les 5 notes, P2 joue.
+- 3 joueurs : P1 et P3 écoutent 3 notes chacun, P2 joue les 6 notes.
+- 4 joueurs : P1 écoute 3 notes, P3 et P4 en écoutent 2 chacun, P2 joue les 7 notes.
 
 Logique centrale : le musicien envoie toute la mélodie d'un coup.
 
@@ -793,47 +799,54 @@ export function render(container, view, send) {
 
 ### 6.9 Le coffre-fort (module final)
 
-**But.** Aligner tous les anneaux, puis maintenir le bouton ensemble pendant 3 secondes. Chacun tourne sa propre molette, mais la cible à atteindre s'affiche sur le téléphone d'un autre joueur.
+**But.** Chaque joueur tourne son propre anneau, mais c'est un autre joueur qui sait quel symbole il doit y mettre, et seulement par une description en mots, jamais par le dessin. Personne ne voit si son anneau est juste. Quand toute l'équipe maintient le bouton en même temps, le serveur vérifie le coffre.
 
-**Qui fait quoi.** Serveur : Basma (`modules/vault/server.js`). Écran : Sara (`modules/vault/screen.js`). Téléphone : Alan.
+**Qui fait quoi.** Module de Basma, refait le 9 décembre au soir avec son accord (serveur, écran et téléphone). `docs/modules/vault.md` décrit encore l'ancienne version : c'est à Basma de la mettre à jour.
 
-**Répartition.** Chaque place a son anneau. `derangement` choisit quelle cible chaque téléphone affiche : toujours celle d'une autre place. À deux, les joueurs se voient mutuellement.
+**Répartition.** Chaque place a son anneau. `derangement` choisit quelle place connaît le symbole de quelle autre : jamais le sien. Le symbole est transmis par `CLUES` :
 
-Logique centrale : le maintien simultané, et l'échec si quelqu'un relâche pendant que l'équipe tient.
-
-**`modules/vault/server.js`**, lignes 190 à 201 :
+**`modules/vault/server.js`**, lignes 82 à 91 :
 
 ```js
-      case 'hold': {
-        if (typeof a.down !== 'boolean') refuse('down doit être un booléen');
-        if (a.down) {
-          // Bouton grisé sur le téléphone tant que l'anneau n'est pas aligné
-          if (!isAligned(state, slot)) refuse('anneau pas aligné');
-          return { result: 'ok', state: { ...state, holding: { ...state.holding, [slot]: true } } };
-        }
-        if (!state.holding[slot]) return { result: 'ok', state };
-        // Relâcher pendant que toute l'équipe maintenait : le compte à rebours est raté
-        const failed = allSynced(state);
-        return {
-          result: failed ? 'error' : 'ok',
+export const CLUES = Object.freeze({
+  'compass-empty': 'la boussole sans aiguille',
+  'compass-needle': 'la boussole dont l’aiguille montre le nord',
+  'flask-diamond': 'le losange gravé sur le flacon',
+  'flask-cross': 'la croix gravée sur le flacon',
+  wheel: 'la roue à rayons de la machine de Léonard',
+  gear: 'l’engrenage denté de l’atelier de Florence',
+  lantern: 'la lanterne du gardien, mèche allumée',
+  drone: 'le drone de patrouille et ses quatre hélices',
+});
 ```
 
-Carte de rôle :
+Les symboles vont par paires qui se ressemblent (deux boussoles, deux flacons, roue et engrenage) : il faut décrire le détail qui les distingue. Les dessins sont dans `modules/vault/glyphs.js`, partagé par le téléphone (SVG) et l'écran (Phaser), pour que les deux montrent exactement le même symbole. Ce fichier ne contient aucune solution.
 
-**`modules/vault/phone.js`**, lignes 74 à 83 :
+Logique centrale : le maintien est suivi par le chrono du serveur (`tick`), jamais par le client. Après `HOLD_SECONDS` ticks de maintien simultané (environ 1,5 s), le coffre s'ouvre ou annonce seulement **combien** d'anneaux sont faux :
+
+**`modules/vault/server.js`**, lignes 341 à 355 :
 
 ```js
-  } else if (target) {
-    steps.push(`Vérifie avec ${target.slot} que son anneau est aligné.`);
-  }
-
-  return roleCard({
-    role: dial && target ? 'Molette et cible' : dial ? 'Molette' : 'Cible à transmettre',
-    goal: 'Aide ton équipe à aligner les anneaux du coffre pour l’ouvrir.',
-    steps,
-    talk: talk.join(' '),
-  });
+    const holdSeconds = state.holdSeconds + 1;
+    if (holdSeconds < HOLD_SECONDS) {
+      return { result: 'ok', state: { ...state, holdSeconds, lastBeat: now } };
+    }
+    const wrong = wrongCount(state);
+    if (wrong === 0) {
+      return { result: 'solved', state: { ...state, holdSeconds, lastBeat: now, solved: true } };
+    }
+    return {
+      result: 'error',
+      state: {
+        ...clearHolds(state),
+        check: { attempt: (state.check?.attempt ?? 0) + 1, wrong },
+      },
+    };
 ```
+
+Point d'attention, la pause : pendant une déconnexion, le moteur n'appelle plus `tick`, et rien ne signale la reprise. `isStale` repère ce trou dans l'horloge (plus de `PAUSE_GAP_MS` depuis le dernier passage) et remet tous les maintiens à zéro. Sans ça, un joueur qui revenait pouvait ouvrir le coffre seul.
+
+Les tests sont dans `modules/vault/vault.test.js`.
 
 ## 7. Tester
 
@@ -878,3 +891,154 @@ Les réglages viennent du fichier `.env` à la racine, copié depuis `.env.examp
 | `RECONNECT_GRACE_MS` | Délai pour revenir après une déconnexion | 60000 |
 
 Pour une démo courte, `GAME_EPOCHS=shanghai-1941` ne joue que Shanghai, suivi du coffre.
+
+## 8. Ajouts du 9 décembre au soir
+
+### 8.1 Kleïs et le Directeur (voix)
+
+Le narrateur s'appelle désormais **Kleïs**, analyste de l'Agence (voix ElevenLabs « Victoria », accélérée × 1,2). Ton inspiré de l'Agence du temps des films de voyage temporel : trame temporelle, branches, variants, « l'Agence les élimine ». Kleïs est la seule à croire que la trame est sabotée ; « la hiérarchie » dit qu'elle se fait des films.
+
+Le méchant est **le Directeur** : il a vendu le sérum à l'Unité 1644 et la machine volante à César Borgia. Il parle après la révélation des hologrammes, avec une voix d'homme ou de femme selon le fondateur démasqué :
+
+**`screen/src/scenes/GameScene.js`**, lignes 30 à 37 :
+
+```js
+const FEMALE_FOUNDERS = new Set(['Ada Ferrand', 'Mei Tanaka', 'Lucia Moreau', 'Sofia Lind']);
+
+/** @param {any} module */
+function directorVoice(module) {
+  const view = module?.view;
+  const name = view?.unmasked ? view.founders?.[view.unmasked - 1]?.name : null;
+  return FEMALE_FOUNDERS.has(name) ? 'directeur-f' : 'directeur-h';
+}
+```
+
+Fichiers :
+
+- Textes : `phone/src/narration.js` (font foi) et `docs/outils/narration-relais.json` (même textes, pour régénérer).
+- Voix : `phone/public/audio/*.mp3`, réglages et identifiants des voix dans `phone/public/audio/README.md`.
+- Nouvelles clés : `apres-<module>` (après chaque énigme), `directeur-h`, `directeur-f`, `erreur`, `derniere-chance`, `trente-secondes`, `victoire`, `defaite`.
+
+### 8.2 L'écran d'appel
+
+`modules/kit/call.js` affiche un appel vidéo chiffré : Kleïs (ou le Directeur) en grand, les agents en vignettes, le lieu de l'époque et un chrono. Les portraits sont dans `modules/kit/call-art/*.webp` (480 px, environ 12 Ko chacun).
+
+**`modules/kit/call.js`**, lignes 139 à 146 :
+
+```js
+export function callScreen({
+  epoch = null,
+  agents,
+  self = null,
+  compact = false,
+  director = false,
+  title,
+}) {
+```
+
+La fonction renvoie `{ el, speak, close }` : `speak('relais' | 'directeur')` anime la vignette qui parle, `close()` retire l'appel.
+
+Il est utilisé à trois endroits :
+
+1. **Écran commun** (`screen/src/narrator.js`, fichier de Sara modifié avec son accord). L'appel s'ouvre pour l'intro, les arrivées d'époque et la scène du Directeur, et reste le même tant que la scène ne change pas :
+
+**`screen/src/narrator.js`**, lignes 54 à 64 :
+
+```js
+function updateCall(key) {
+  if (!key || !isCallVoice(key)) {
+    call?.close();
+    call = null;
+    callScene = null;
+    return;
+  }
+  const director = isDirectorVoice(key);
+  const epoch =
+    key === 'agence' ? null : key.startsWith('epoque-') ? key.slice(7) : callContext.epoch;
+```
+
+`GameScene` lui donne les joueurs et l'époque à chaque état avec `setCallContext(players, epoch)`.
+
+2. **Téléphone**, en petit, en haut de l'arrivée d'époque :
+
+**`phone/src/interlude.js`**, lignes 146 à 154 :
+
+```js
+  const call = options.call
+    ? callScreen({ epoch, agents: options.call.agents, self: options.call.self, compact: true })
+    : null;
+  if (call) {
+    call.el.classList.add('il-call');
+    call.speak('relais');
+    el.prepend(call.el);
+  }
+  return show(el, options, 'Continuer', () => call?.close());
+```
+
+3. **Page de démo** (section 8.5).
+
+### 8.3 Musique sous la voix
+
+La musique descend presque au silence quand Kleïs parle. Sur l'écran commun, `AMBIENT_DUCKING` passe de 0,35 à 0,12 (`screen/src/audio.js`, ligne 269, fichier de Sara). Dans la démo :
+
+**`phone/src/demo.js`**, lignes 184 à 202 :
+
+```js
+const MUSIC_VOLUME = 0.35;
+/** Sous la voix de Kleïs, la musique descend presque au silence. */
+const MUSIC_UNDER_VOICE = 0.05;
+let voiceOn = false;
+
+/** @param {Promise<void> | undefined} playback */
+async function underVoice(playback) {
+  // Pas de nouvelle voix (une autre parle déjà) : on ne touche pas au volume.
+  if (!playback) return;
+  voiceOn = true;
+  syncMusic();
+  try {
+    await playback;
+  } finally {
+    voiceOn = false;
+    syncMusic();
+  }
+}
+```
+
+Musiques par époque (`modules/kit/music/`) : Shanghai 1941 = « Skyline » (Pixabay, libre) ; Néo-Paris 2087 = « Neo Paris » de la bande originale de *Remember Me*, **sous copyright, utilisable seulement pour le projet de cours**. Florence et les versions « tension » n'ont pas changé. Détails : `docs/propositions/musique-ecran.md`.
+
+### 8.4 La mélodie sifflée
+
+La mélodie de Néo-Paris est celle que le Directeur sifflait au bureau. Les pads ne jouent plus un son de synthé mais un sifflement humain, synthétisé avec Web Audio (aucun fichier) : une sinusoïde une octave au-dessus du pad, une petite glissade des lèvres vers chaque note, un vibrato qui arrive après l'attaque, un souffle filtré et un écho.
+
+**`modules/kit/audio.js`**, lignes 114 à 128 :
+
+```js
+  frequencies.forEach((pad, i) => {
+    const f = pad * 2;
+    const start = t0 + i * gap;
+    // Petite remontée de lèvres vers la note, puis vibrato qui s'installe.
+    osc.frequency.setValueAtTime(f * 0.94, start);
+    osc.frequency.exponentialRampToValueAtTime(f, start + 0.06);
+    harmonic.frequency.setValueAtTime(f * 2 * 0.94, start);
+    harmonic.frequency.exponentialRampToValueAtTime(f * 2, start + 0.06);
+    band.frequency.setValueAtTime(f, start);
+    depth.gain.setValueAtTime(0, start);
+    depth.gain.linearRampToValueAtTime(f * 0.012, start + 0.22);
+    amp.gain.setTargetAtTime(0.22, start, 0.02);
+    // Respiration entre deux notes détachées.
+    amp.gain.setTargetAtTime(0.02, start + hold, 0.03);
+  });
+```
+
+`whistle(frequencies, gap, hold)` siffle une suite, `whistleNote(frequency, hold)` une seule note (pads du musicien et test du son). `playPads` appelle `whistle`. La mélodie fait maintenant 5 à 7 notes (section 6.7).
+
+### 8.5 La page de démo
+
+`http://localhost:5174/demo.html` (`phone/demo.html`, `phone/src/demo.js`, `phone/src/demo.css`) simule une partie complète sans serveur ni téléphones : on choisit le nombre de joueurs, le fil et la vitesse, et la page enchaîne l'intro de Kleïs, les arrivées d'époque avec l'appel, les énigmes, la scène du Directeur et la fin. Elle sert à montrer le jeu et à vérifier les voix et la musique. Les agents de l'appel s'appellent Alan, Sara, Basma et Yanis.
+
+### 8.6 Énigmes retouchées
+
+- **Codex miroir** : les pièces de la machine volante sont dessinées à la plume façon carnet de Léonard, dans `modules/codex/drawings.js`. Mêmes dessins sur l'écran (textures Phaser) et sur les téléphones (SVG inline), sans fichier à télécharger. `partSvg(id, scale)` dessine une pièce, `frameSvg(scale)` le bâti. Tests de l'écran : `modules/codex/screen.test.js`.
+- **Autopsie** : la lanterne du gardien est un SVG (`modules/autopsy/assets/lantern.svg`), écran et téléphones refaits.
+- **Pharmacie** : écran et téléphones refaits, tests mis à jour.
+- **Coffre-fort** : voir la section 6.9.

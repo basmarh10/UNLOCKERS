@@ -1,6 +1,6 @@
 // @ts-check
 import Phaser from 'phaser';
-import { EVENTS } from '@unlockers/shared';
+import { EVENTS, GAME_STATUS, MODULE_STATUS } from '@unlockers/shared';
 import { playEndSequence } from './endSequence.js';
 import {
   playError,
@@ -15,6 +15,26 @@ import {
   onMuteChange,
   offMuteChange,
 } from '../audio.js';
+import {
+  playNarrationAlert,
+  queueNarration,
+  resetNarration,
+  setCallContext,
+  setNarrationPaused,
+} from '../narrator.js';
+
+/**
+ * Voix du Directeur selon le fondateur démasqué aux hologrammes (mêmes noms que
+ * modules/holograms/server.js) : directeur-f pour une femme, directeur-h sinon.
+ */
+const FEMALE_FOUNDERS = new Set(['Ada Ferrand', 'Mei Tanaka', 'Lucia Moreau', 'Sofia Lind']);
+
+/** @param {any} module */
+function directorVoice(module) {
+  const view = module?.view;
+  const name = view?.unmasked ? view.founders?.[view.unmasked - 1]?.name : null;
+  return FEMALE_FOUNDERS.has(name) ? 'directeur-f' : 'directeur-h';
+}
 
 /** Clé stable : cette scène restera la nôtre (les énigmes viendront la remplir, pas la remplacer). */
 export const GAME_SCENE_KEY = 'GameScene';
@@ -178,6 +198,15 @@ export class GameScene extends Phaser.Scene {
     this.owned = new Map();
     this.drawnKey = '';
     this.endSequencePlayed = false;
+    resetNarration();
+    /** @type {string | null} Dernière énigme active, conservée pendant la révélation. */
+    this.narrationFocus = null;
+    /** @type {string | undefined} */
+    this.narrationEpoch = undefined;
+    /** @type {Map<string, number>} */
+    this.narrationErrors = new Map();
+    /** @type {Set<string>} */
+    this.narrationWarnings = new Set();
   }
 
   create() {
@@ -199,12 +228,14 @@ export class GameScene extends Phaser.Scene {
     /** @param {GameStateWithPause} state */
     this.onGameState = (state) => {
       this.pendingState = state;
+      this.updateNarration(state);
       if (this.hudReady) this.applyState(state);
     };
     /** @param {{ timeLeft: number }} tick */
     this.onGameTick = ({ timeLeft }) => {
       if (this.pendingState) this.pendingState = { ...this.pendingState, timeLeft };
       if (this.hudReady) this.applyTick(timeLeft);
+      this.checkNarrationTime(timeLeft);
       // Le tic-tac ne vient que d'ici (jamais de applyState) : un seul son par seconde, et
       // aucun pendant une pause (joueur déconnecté, chrono gelé côté serveur).
       const second = Math.floor(timeLeft);
@@ -219,6 +250,13 @@ export class GameScene extends Phaser.Scene {
         if (!reducedMotion()) this.cameras.main.shake(320, 0.014);
         this.cameras.main.flash(260, 179, 54, 43);
         playError();
+        // Le résultat identifie l'énigme de l'erreur, même si le total d'équipe lui survit.
+        if (!this.endSequencePlayed && payload.moduleId === this.pendingState?.focusedModuleId) {
+          const errors = (this.narrationErrors.get(payload.moduleId) ?? 0) + 1;
+          this.narrationErrors.set(payload.moduleId, errors);
+          if (errors === 1) playNarrationAlert('erreur');
+          if (errors === 2) playNarrationAlert('derniere-chance');
+        }
       } else if (payload.result === 'solved') {
         this.cameras.main.flash(300, 111, 174, 151);
         // Le coffre-fort est la dernière énigme : "game:over" (victoire) suit tout de suite,
@@ -234,12 +272,15 @@ export class GameScene extends Phaser.Scene {
       // rejouer deux fois (ex. si `game:over` arrivait à nouveau par erreur).
       if (this.endSequencePlayed) return;
       this.endSequencePlayed = true;
+      resetNarration();
       playEndSequence(this, over);
+      queueNarration(over.result === 'won' ? 'victoire' : 'defaite');
     };
     this.socket.on(EVENTS.GAME_STATE, this.onGameState);
     this.socket.on(EVENTS.GAME_TICK, this.onGameTick);
     this.socket.on(EVENTS.MODULE_RESULT, this.onModuleResult);
     this.socket.on(EVENTS.GAME_OVER, this.onGameOver);
+    this.updateNarration(this.pendingState);
 
     this.events.once('shutdown', () => {
       this.socket.off(EVENTS.GAME_STATE, this.onGameState);
@@ -247,8 +288,60 @@ export class GameScene extends Phaser.Scene {
       this.socket.off(EVENTS.MODULE_RESULT, this.onModuleResult);
       this.socket.off(EVENTS.GAME_OVER, this.onGameOver);
       stopAmbient();
+      // La réplique de fin continue sur la scène suivante jusqu'à sa fin ou jusqu'à Rejouer.
+      if (!this.endSequencePlayed) resetNarration();
       if (this.updateMuteIcon) offMuteChange(this.updateMuteIcon);
     });
+  }
+
+  /** @param {GameStateWithPause} state */
+  updateNarration(state) {
+    if (this.endSequencePlayed || state?.status !== GAME_STATUS.PLAYING) return;
+    setNarrationPaused(Boolean(state.paused?.length));
+    setCallContext(state.players ?? [], MODULE_EPOCHS[state.focusedModuleId ?? '']);
+
+    const active = state.modules.find(
+      (m) => m.id === state.focusedModuleId && m.status === MODULE_STATUS.ACTIVE,
+    );
+    const previous = this.narrationFocus;
+    if (active && active.id !== previous) {
+      this.narrationFocus = active.id;
+      const solved = state.modules.filter((m) => m.status === MODULE_STATUS.SOLVED);
+      // Un changement d'onglet entre deux modules actifs ne fait pas avancer l'histoire.
+      if (!previous || solved.some((m) => m.id === previous)) {
+        const keys = [];
+        if (!previous && solved.length === 0 && state.errors === 0) keys.push('agence');
+        if (previous) keys.push(`apres-${previous}`);
+        if (previous === 'holograms') {
+          keys.push(directorVoice(state.modules.find((m) => m.id === 'holograms')));
+        }
+        const epoch = MODULE_EPOCHS[active.id];
+        if (epoch && epoch !== this.narrationEpoch) {
+          this.narrationEpoch = epoch;
+          keys.push(`epoque-${epoch}`);
+        }
+        queueNarration(...keys, active.id);
+      }
+    }
+    this.checkNarrationTime(state.timeLeft);
+  }
+
+  /** @param {number} timeLeft */
+  checkNarrationTime(timeLeft) {
+    const state = this.pendingState;
+    const id = state?.focusedModuleId;
+    if (
+      this.endSequencePlayed ||
+      !id ||
+      state.paused?.length ||
+      timeLeft <= 0 ||
+      timeLeft >= 30 ||
+      this.narrationWarnings.has(id) ||
+      !state.modules.some((m) => m.id === id && m.status === MODULE_STATUS.ACTIVE)
+    )
+      return;
+    this.narrationWarnings.add(id);
+    playNarrationAlert('trente-secondes');
   }
 
   /**
@@ -508,9 +601,6 @@ export class GameScene extends Phaser.Scene {
       this.title.setText(MODULE_TITLES[module.id] ?? genericName.toUpperCase());
       this.place.setText(PLACES[MODULE_EPOCHS[module.id]] ?? '');
       this.showModule(module.id, view);
-      // Télégramme et coffre n'ont pas d'époque dans leur config.json : on garde l'ambiance
-      // déjà lancée plutôt que de la couper.
-      setAmbientEpoch(MODULE_EPOCHS[module.id]);
     } else {
       this.title.setText('');
       this.place.setText('');
@@ -543,9 +633,12 @@ export class GameScene extends Phaser.Scene {
     this.pauseOverlay.setVisible(paused);
     this.pausePanel.setVisible(paused);
     if (paused && pausedChanged) this.rebuildPausedPanel();
-    // Pas d'ambiance pendant une pause (joueur déconnecté) ni pendant la mélodie (il faut
-    // entendre les téléphones).
-    setAmbientPlaying(!paused && module?.id !== 'melody');
+    if (!this.endSequencePlayed) {
+      // Télégramme et coffre gardent l'ambiance précédente. Pas d'ambiance pendant une
+      // pause (joueur déconnecté) ni pendant la mélodie (il faut entendre les téléphones).
+      if (module) setAmbientEpoch(MODULE_EPOCHS[module.id]);
+      setAmbientPlaying(!paused && module?.id !== 'melody');
+    }
   }
 
   /**

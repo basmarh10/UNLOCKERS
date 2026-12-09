@@ -2,16 +2,17 @@
 
 > Alan. Les textes font foi dans `phone/src/narration.js` ; ce document sert à générer la voix.
 
-## Comment générer la voix (voix IA)
+## Comment générer la voix
 
-1. Outil : ChatGPT (mode voix ou synthèse audio) ou ElevenLabs.
-2. Voix : française, grave et calme, ton « briefing d'agence secrète », débit posé (environ 150 mots/min).
-3. Un fichier MP3 par texte, nommé exactement par sa clé (colonne « Fichier »).
-4. Déposer les fichiers dans `phone/public/audio/`. Rien d'autre à faire : le téléphone les joue à la place de la voix de synthèse.
+Mis à jour le 9 décembre au soir. Narratrice : **Kleïs**, analyste de l'Agence. Méchant : **le Directeur**.
 
-Prompt à donner avec chaque texte :
-
-> Lis ce texte en français, voix masculine grave et posée, ton de briefing d'agence secrète, légère tension, sans musique, avec des pauses naturelles aux points. Texte : « … »
+1. Outil : ElevenLabs, modèle `eleven_v3`, `language_code: fr`, `seed: 2091`.
+2. Voix et réglages (identifiants dans `phone/public/audio/README.md`) :
+   - Kleïs : voix « Victoria », stabilité 0, puis accélérée × 1,2 (`ffmpeg -af atempo=1.2`).
+   - Directeur (homme) et Directrice (femme, voix « Harmonie ») : stabilité 0,5, accélérés × 1,1.
+3. Textes : `docs/outils/narration-relais.json` (une clé par fichier). Pas de balises d'émotion du type `[calm]` ni de chuchotements : ils rendaient la voix irrégulière et trop molle.
+4. Un MP3 par texte, nommé exactement par sa clé, déposé dans `phone/public/audio/`. Le téléphone les joue à la place de la voix de synthèse.
+5. La clé d'API ne va jamais dans le dépôt.
 
 ## Textes (téléphone)
 

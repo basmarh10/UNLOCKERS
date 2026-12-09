@@ -1,22 +1,29 @@
-# Voix du narrateur (téléphone)
+# Voix de Kleïs et du Directeur
 
-Déposer ici les MP3 générés avec une voix IA, un fichier par texte, nommé par sa clé :
-`agence.mp3`, `epoque-shanghai-1941.mp3`, `pharmacy.mp3`… La liste et les textes sont dans
-[docs/narration.md](../../../docs/narration.md) (source : `phone/src/narration.js`).
+Kleïs (anciennement Relais), analyste de l'Agence des Lignes, est interprétée par la voix
+française Victoria (`O31r762Gb3WFygrEOGh0`) d'ElevenLabs, modèle `eleven_v3`, stabilité 0
+(Creative), graine 2091, puis accélérée x1,2 avec `ffmpeg -filter:a atempo=1.2`.
 
-Tant qu'un fichier manque, le téléphone lit le texte avec la voix de synthèse du navigateur.
+Le Directeur (scène après les hologrammes) : `directeur-h.mp3` avec la voix
+`UBXZKOKbt62aLQHhc1Jm`, stabilité 0,5, accélérée x1,1. `directeur-f.mp3` avec la voix
+Harmonie (`obmcfXCePmPgsNsLIWIj`), mêmes réglages.
 
-## Voix actuelles (09/12/2026)
+Les MP3 portent le nom de leur clé, par exemple `agence.mp3`, `apres-pharmacy.mp3`
+et `victoire.mp3`. Les textes sans balises sont dans
+[`docs/outils/narration-relais.json`](../../../docs/outils/narration-relais.json).
+Le script balisé (v10, 09/12) est le fichier de travail d'Alan. La clé historique
+`telegram` est conservée dans le code sans enregistrement.
 
-Les 13 fichiers sont générés avec la voix neuronale française « Henri » de Microsoft
-(`fr-FR-HenriNeural`, via le paquet Python `edge-tts`), un peu plus lente et plus grave que la
-normale (`rate=-6%`, `pitch=-4Hz`). Pour les régénérer après un changement de texte :
+Si la lecture du MP3 échoue, le téléphone essaie la synthèse vocale du navigateur.
+
+## Génération de secours avec edge-tts
+
+Depuis la racine du dépôt, ces commandes produisent les MP3 avec la voix Microsoft
+`fr-FR-HenriNeural` à partir des textes sans balises. Écrire dans un dossier de sortie
+dédié pour conserver les prises ElevenLabs.
 
 ```sh
 pip install edge-tts
-node --input-type=module -e "import('./phone/src/narration.js').then(m=>process.stdout.write(JSON.stringify(m.NARRATION)))" > narration.json
-python docs/outils/voices.py narration.json phone/public/audio
+mkdir audio-secours
+python docs/outils/voices.py docs/outils/narration-relais.json audio-secours
 ```
-
-`voices.py` appelle `edge_tts.Communicate(texte, 'fr-FR-HenriNeural', rate='-6%', pitch='-4Hz').save(...)`
-pour chaque clé (sauf `telegram`, qui n'est plus joué).

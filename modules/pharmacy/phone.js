@@ -22,6 +22,105 @@ import { roleCard } from '../kit/role.js';
  */
 
 const DOSES = [1, 2, 3, 4];
+const STYLE_ID = 'pharmacy-phone-style';
+
+/* Interface du préparateur pour un téléphone en portrait (~380 px) : flacons dessinés,
+   gros boutons, état visible (flacon, dose, suspects) et retour visuel à chaque appui. */
+const CSS = `
+.ph-tap{-webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer;font:inherit;
+  transition:transform .08s ease,background-color .15s,border-color .15s,box-shadow .15s}
+.ph-tap:active:not(:disabled){transform:scale(.94)}
+.ph-tap.is-hit{box-shadow:0 0 0 3px var(--jade,#6fae97)}
+.ph-panel{border:1px solid rgba(201,162,74,.5);border-radius:14px;padding:12px;display:grid;gap:12px;
+  background:linear-gradient(180deg,#1b2622,#111916)}
+.ph-step{display:grid;gap:8px}
+.ph-step-h{margin:0;display:flex;align-items:center;gap:8px;font:600 .74rem/1.2 var(--f-body,sans-serif);
+  letter-spacing:.14em;text-transform:uppercase;color:var(--brass,#c9a24a)}
+.ph-step-h b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--brass,#c9a24a);
+  color:#1a140a;font-size:.78rem;letter-spacing:0}
+.ph-vials{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ph-vial{position:relative;display:grid;justify-items:center;gap:2px;padding:6px 2px 4px;min-height:96px;border-radius:12px;
+  border:1px solid var(--line,#2f403a);background:#141d1a;color:var(--fg,#e4ddcc)}
+.ph-vial img{width:32px;height:66px;object-fit:contain;pointer-events:none}
+.ph-vial span{font:700 .95rem var(--f-doc,monospace)}
+.ph-vial[aria-pressed='true']{border-color:var(--brass,#c9a24a);background:radial-gradient(circle at 50% 40%,rgba(201,162,74,.32),#141d1a 75%);
+  box-shadow:0 0 0 2px rgba(201,162,74,.45)}
+.ph-vial .ph-flag{position:absolute;top:4px;right:4px;display:none;width:18px;height:18px;border-radius:50%;background:#b3362b;
+  color:#fff;font:700 .7rem/18px var(--f-body,sans-serif);text-align:center}
+.ph-vial.is-suspect .ph-flag{display:block}
+.ph-vial.is-suspect img{opacity:.45;filter:grayscale(.6)}
+.ph-doses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ph-dose{display:grid;justify-items:center;gap:4px;min-height:64px;padding:8px 2px;border-radius:12px;
+  border:1px solid var(--line,#2f403a);background:#141d1a;color:var(--fg,#e4ddcc)}
+.ph-dose i{display:flex;gap:3px;height:12px}
+.ph-pill{display:block;width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff,#d8cfbd 60%,#a99f8a);}
+.ph-dose span{font-size:.82rem}
+.ph-dose[aria-pressed='true']{border-color:var(--brass,#c9a24a);background:#2c2614;color:var(--brass,#c9a24a)}
+.ph-go{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:60px;padding:10px 14px;border-radius:12px;
+  font:700 1.05rem var(--f-body,sans-serif);color:#fff3ea;border:1px solid #d2584a;
+  background:linear-gradient(180deg,#c8473a,#922a20);box-shadow:0 4px 0 #561510}
+.ph-go:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #561510}
+.ph-go:disabled{opacity:.45;cursor:not-allowed}
+.ph-go svg{width:26px;height:26px;flex:none}
+.ph-hint{margin:0;font-size:.84rem;color:var(--muted,#8f9c94)}
+.ph-suspect{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+.ph-suspect svg{width:16px;height:16px}
+.ph-suspect[aria-pressed='true']{border-color:#b3362b;background:#3a1714;color:#ffd9cf}
+.ph-card:has(.ph-suspect[aria-pressed='true']){background:#d9b8a4;border-color:#b3362b}
+.ph-saved{display:grid;justify-items:center;gap:8px;padding:18px 12px;border-radius:14px;text-align:center;
+  background:radial-gradient(circle at 50% 0,rgba(111,174,151,.35),#16302a 70%);border:1px solid var(--jade,#6fae97);color:var(--paper,#e8dcc0)}
+.ph-saved svg{width:52px;height:52px}
+.ph-saved p{margin:0;font:400 1.15rem var(--f-display,serif)}
+@media (prefers-reduced-motion: reduce){.ph-tap{transition:none}}
+`;
+
+function injectStyle() {
+  const document = globalThis.document;
+  if (!document || document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = CSS;
+  document.head.append(style);
+}
+
+/**
+ * Petit dessin SVG statique (balisage écrit ici, aucune donnée injectée).
+ * @param {string} viewBox
+ * @param {string} markup
+ */
+function art(viewBox, markup) {
+  const el = globalThis.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  el.setAttribute('viewBox', viewBox);
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = markup;
+  return el;
+}
+
+/**
+ * Flacon du bouton de choix : la même image que sur l'écran commun et sous la loupe.
+ * @param {CapColor} color
+ */
+const vialImage = (color) =>
+  h('img', {
+    src: new URL(`./assets/bottle-${color}.webp`, import.meta.url).href,
+    alt: '',
+    draggable: 'false',
+  });
+
+/** Seringue (bouton Administrer). */
+const SYRINGE =
+  '<path d="M4 20 9 15M7 22l-5-5M9 15l8-8 3 3-8 8ZM17 7l3-3M18 3l3 3M12 12l2 2M14 10l2 2" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+/** Signe d'alerte (flacon suspect). */
+const WARN =
+  '<path d="M8 1.5 15 14H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="12" r=".9" fill="currentColor"/>';
+
+/** Bref anneau vert et vibration : le joueur sait que son appui a été pris en compte. */
+const tapFeedback = (/** @type {Event} */ event) => {
+  const el = /** @type {HTMLElement} */ (event.currentTarget);
+  el.classList.add('is-hit');
+  setTimeout(() => el.classList.remove('is-hit'), 250);
+  globalThis.navigator?.vibrate?.(10);
+};
 const LABELS = ['moins de 39', '39 à 39,9', '40 et plus'];
 const LETTER_HINT = 'Certaines lettres sont plus appuyées : lis-les dans l’ordre.';
 const LETTER_WARNING = 'Repère dans la lettre le signe qui trahit les flacons contaminés.';
@@ -201,8 +300,9 @@ function bottleImage({ color, engravings }) {
 /**
  * @param {Bottle[]} bottles
  * @param {Notes} notes
+ * @param {(index: number) => void} [onSuspect]  prévient les contrôles (flacon barré)
  */
-function loupePaper(bottles, notes) {
+function loupePaper(bottles, notes, onSuspect) {
   let visibleLens = /** @type {HTMLElement | null} */ (null);
   const cards = bottles.map((bottle) => {
     const { index } = bottle;
@@ -253,15 +353,18 @@ function loupePaper(bottles, notes) {
       'button',
       {
         type: 'button',
-        class: 'ph-suspect chip',
+        class: 'ph-suspect chip ph-tap',
         'aria-label': `Flacon ${index} suspect`,
         'aria-pressed': String(notes.suspects.has(index)),
-        onclick: () => {
+        onclick: (/** @type {Event} */ event) => {
+          tapFeedback(event);
           if (notes.suspects.has(index)) notes.suspects.delete(index);
           else notes.suspects.add(index);
           suspect.setAttribute('aria-pressed', String(notes.suspects.has(index)));
+          onSuspect?.(index);
         },
       },
+      art('0 0 16 16', WARN),
       'Suspect',
     );
     return h('div', { class: 'ph-card' }, h('p', {}, `Flacon ${index}`), face, suspect);
@@ -351,74 +454,113 @@ function renderPaper(piece) {
 }
 
 /**
- * @param {string} label
- * @param {number[]} values
- * @param {(n: number) => string} text
- * @param {number | null} selected
- * @param {(n: number) => void} select
+ * Titre d'une étape de l'administration (pastille numérotée).
+ * @param {number} n
+ * @param {string} text
  */
-function choices(label, values, text, selected, select) {
-  const buttons = values.map((value) =>
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'chip',
-        'aria-pressed': String(value === selected),
-        onclick: () => {
-          select(value);
-          buttons.forEach((button, i) =>
-            button.setAttribute('aria-pressed', String(values[i] === value)),
-          );
-        },
-      },
-      text(value),
-    ),
-  );
-  return h('div', { class: 'grid4', role: 'group', 'aria-label': label }, buttons);
-}
+const stepTitle = (n, text) => h('p', { class: 'ph-step-h' }, h('b', {}, n), text);
 
 /**
+ * Contrôles du préparateur : choisir un flacon dessiné, une dose, puis administrer.
+ * Renvoie aussi `markSuspect` pour que la loupe barre le flacon correspondant.
  * @param {Bottle[]} bottles
  * @param {Notes} notes
  * @param {(action: unknown) => void} send
  */
 function controls(bottles, notes, send) {
+  const summary = () =>
+    notes.bottle === null
+      ? 'Choisis un flacon'
+      : `Administrer ${notes.doses} dose${notes.doses === 1 ? '' : 's'} du n° ${notes.bottle}`;
+  const label = h('span', {}, summary());
   const administer = h(
     'button',
     {
       type: 'button',
-      class: 'btn danger',
+      class: 'ph-go ph-tap',
       disabled: notes.bottle === null,
-      onclick: () => send({ type: 'administer', bottle: notes.bottle, doses: notes.doses }),
+      onclick: (/** @type {Event} */ event) => {
+        tapFeedback(event);
+        send({ type: 'administer', bottle: notes.bottle, doses: notes.doses });
+      },
     },
-    'Administrer',
+    art('0 0 24 24', SYRINGE),
+    label,
   );
-  return h(
+  const refresh = () => {
+    label.textContent = summary();
+    if (notes.bottle !== null) administer.removeAttribute('disabled');
+  };
+
+  /** @type {Map<number, HTMLElement>} */
+  const vials = new Map();
+  for (const { index, color } of bottles) {
+    const vial = h(
+      'button',
+      {
+        type: 'button',
+        class: `ph-vial ph-tap${notes.suspects.has(index) ? ' is-suspect' : ''}`,
+        'aria-pressed': String(notes.bottle === index),
+        'aria-label': `Flacon ${index}`,
+        onclick: (/** @type {Event} */ event) => {
+          tapFeedback(event);
+          notes.bottle = index;
+          vials.forEach((other, i) => other.setAttribute('aria-pressed', String(i === index)));
+          refresh();
+        },
+      },
+      h('em', { class: 'ph-flag', 'aria-hidden': 'true' }, '!'),
+      vialImage(color),
+      h('span', {}, index),
+    );
+    vials.set(index, vial);
+  }
+
+  const doses = DOSES.map((n) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'ph-dose ph-tap',
+        'aria-pressed': String(notes.doses === n),
+        onclick: (/** @type {Event} */ event) => {
+          tapFeedback(event);
+          notes.doses = n;
+          doses.forEach((button, i) => button.setAttribute('aria-pressed', String(DOSES[i] === n)));
+          refresh();
+        },
+      },
+      h(
+        'i',
+        { 'aria-hidden': 'true' },
+        Array.from({ length: n }, () => h('span', { class: 'ph-pill' })),
+      ),
+      h('span', {}, `${n} dose${n === 1 ? '' : 's'}`),
+    ),
+  );
+
+  const panel = h(
     'section',
-    { class: 'ctrl', 'aria-label': 'Contrôles du préparateur' },
-    h('p', { class: 'who' }, 'Administration'),
-    choices(
-      'Flacon',
-      bottles.map(({ index }) => index),
-      (n) => `Flacon ${n}`,
-      notes.bottle,
-      (n) => {
-        notes.bottle = n;
-        administer.removeAttribute('disabled');
-      },
+    { class: 'ph-panel', 'aria-label': 'Contrôles du préparateur' },
+    h(
+      'div',
+      { class: 'ph-step' },
+      stepTitle(1, 'Flacon sain'),
+      h('div', { class: 'ph-vials', role: 'group', 'aria-label': 'Flacon' }, [...vials.values()]),
+      h('p', { class: 'ph-hint' }, 'Un « ! » rouge marque les flacons que tu as jugés suspects.'),
     ),
-    choices(
-      'Dose',
-      DOSES,
-      (n) => `${n} dose${n === 1 ? '' : 's'}`,
-      notes.doses,
-      (n) => {
-        notes.doses = n;
-      },
+    h(
+      'div',
+      { class: 'ph-step' },
+      stepTitle(2, 'Dose'),
+      h('div', { class: 'ph-doses', role: 'group', 'aria-label': 'Dose' }, doses),
     ),
-    administer,
+    h('div', { class: 'ph-step' }, stepTitle(3, 'Administration'), administer),
   );
+  /** @param {number} index */
+  const markSuspect = (index) =>
+    vials.get(index)?.classList.toggle('is-suspect', notes.suspects.has(index));
+  return { panel, markSuspect };
 }
 
 /**
@@ -427,6 +569,7 @@ function controls(bottles, notes, send) {
  * @param {(action: unknown) => void} send
  */
 export function render(container, view, send) {
+  injectStyle();
   const card = instructions(view);
   const papers = view.pieces.map(renderPaper);
   const inspection = view.pieces.find((piece) => piece.type === 'loupe');
@@ -442,15 +585,22 @@ export function render(container, view, send) {
     notes = { lens: null, suspects: new Set(), bottle: null, doses: 1 };
     notebooks.set(key, notes);
   }
-  mount(
-    container,
-    card,
-    papers,
-    loupePaper(bottles, notes),
-    view.solved
-      ? h('p', { class: 'success' }, 'Le patient de la chambre 12 respire mieux.')
-      : controls(bottles, notes, send),
-  );
+  if (view.solved) {
+    mount(
+      container,
+      card,
+      papers,
+      h(
+        'div',
+        { class: 'ph-saved' },
+        art('0 0 24 24', SYRINGE),
+        h('p', {}, 'Le patient de la chambre 12 respire mieux.'),
+      ),
+    );
+    return;
+  }
+  const { panel, markSuspect } = controls(bottles, notes, send);
+  mount(container, card, papers, loupePaper(bottles, notes, markSuspect), panel);
 }
 
 export default { render };

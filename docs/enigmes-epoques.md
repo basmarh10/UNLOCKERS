@@ -100,10 +100,10 @@ Traverser le laboratoire sans toucher les murs laser invisibles.
 
 La porte s'ouvre avec la voix du Cartographe : une mélodie.
 
-- **L'auditeur** appuie sur « Écouter » : son téléphone joue une courte mélodie de 3 à 5 notes. Lui seul l'entend.
+- **L'auditeur** appuie sur « Écouter » : son téléphone joue une mélodie sifflée de 5 à 7 notes. Lui seul l'entend.
 - **Le musicien** a 4 pads sonores sur son téléphone. Il cherche les notes à l'oreille, guidé par l'auditeur (« plus aigu », « la même que la première »…).
 - **L'écran** affiche une onde qui réagit, et les notes déjà validées.
-- **Difficulté** : 3 notes à 2 joueurs, 4 à 3, 5 à 4 (la mélodie coupée entre deux auditeurs).
+- **Difficulté** : 5 notes à 2 joueurs, 6 à 3, 7 à 4 (la mélodie coupée entre plusieurs auditeurs).
 
 ### Hologrammes (`holograms`, Alan)
 

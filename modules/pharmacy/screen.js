@@ -99,35 +99,198 @@ function drawBottle(scene, layer, ready, bottle, lit) {
   ]);
 }
 
+/** Contexte du dossier : pourquoi ce patient compte (fiche du 09/12, retours testeurs). */
+const CONTEXT = [
+  'Shanghai est occupée par le Japon. L’Unité 1644, laboratoire militaire japonais de Nankin, cherche une arme biologique miracle.',
+  'Si le patient meurt, Kuroda fera autopsier le corps et récupérera le sérum.',
+];
+const MISSION =
+  'Mission : le sauver avec un remède de l’époque, sans toucher aux flacons contaminés.';
+const STAMP_RED = 0xa3261d;
+const KRAFT = 0xb98d55;
+const KRAFT_DARK = 0x6e4a22;
+
+/**
+ * Découpe un texte en lignes d'au plus `max` caractères (police machine à écrire, chasse fixe).
+ * Une ligne = un objet texte : la hauteur de chaque ligne reste connue et rien ne se chevauche.
+ * @param {string} text
+ * @param {number} max
+ */
+export function wrap(text, max) {
+  /** @type {string[]} */
+  const lines = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    if (line && line.length + 1 + word.length > max) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
+ * Trombone en fil d'acier (deux boucles arrondies imbriquées).
+ * @param {any} g
+ * @param {number} x  coin haut gauche
+ * @param {number} y
+ */
+function paperclip(g, x, y) {
+  g.lineStyle(3, 0x2b2d2e, 0.5).strokeRoundedRect(x + 1, y + 2, 14, 46, 7);
+  g.lineStyle(2.5, 0xb9c1c4, 1).strokeRoundedRect(x, y, 14, 46, 7);
+  g.lineStyle(2, 0xb9c1c4, 1).strokeRoundedRect(x + 3.5, y + 7, 7, 32, 3.5);
+  g.lineStyle(1, 0xf4f7f8, 0.8).lineBetween(x + 2, y + 10, x + 2, y + 36);
+}
+
+/**
+ * Dossier médical de 1941 : chemise cartonnée à onglet, fiche tapée à la machine tenue par un
+ * trombone, tampon de l'hôpital, champs remplis et contexte de la mission.
+ * @param {any} scene Phaser.Scene
+ * @param {any} layer
+ * @param {{ x: number, y: number, w: number, h: number }} box  chemise (onglet au-dessus)
+ * @param {boolean} saved  remède administré
+ */
+function drawDossier(scene, layer, { x, y, w, h }, saved) {
+  const wide = w >= 280;
+  const size = wide ? 12 : 10;
+  const label = size - 2;
+  const step = Math.round(size * 1.3);
+  const left = x + 22;
+  const max = Math.floor((w - 44) / (size * 0.62));
+  const g = scene.add.graphics();
+  layer.add(g);
+
+  // Chemise cartonnée : ombre, onglet, plat, bord usé.
+  const tabW = wide ? 104 : 84;
+  g.fillStyle(C.ink, 0.55).fillRoundedRect(x + 6, y + 8, w, h, 6);
+  g.fillStyle(KRAFT, 1).fillRoundedRect(x + w - tabW - 14, y - 16, tabW, 30, 6);
+  g.lineStyle(2, KRAFT_DARK, 1).strokeRoundedRect(x + w - tabW - 14, y - 16, tabW, 30, 6);
+  g.fillStyle(KRAFT, 1).fillRoundedRect(x, y, w, h, 6);
+  g.lineStyle(2, KRAFT_DARK, 1).strokeRoundedRect(x, y, w, h, 6);
+  g.lineStyle(1, 0xd8b47c, 0.7).strokeRoundedRect(x + 4, y + 4, w - 8, h - 8, 4);
+
+  // Fiche d'admission, légèrement décalée, lignée comme un formulaire.
+  const sx = x + 10;
+  const sy = y + 12;
+  const sw = w - 20;
+  const sh = h - 22;
+  g.fillStyle(C.ink, 0.25).fillRect(sx + 3, sy + 3, sw, sh);
+  g.fillStyle(0xf3e9cc, 1).fillRect(sx, sy, sw, sh);
+  g.lineStyle(1, 0x8c7550, 1).strokeRect(sx, sy, sw, sh);
+  g.lineStyle(1, 0xc0a878, 1).lineBetween(sx + 8, sy + 26, sx + sw - 8, sy + 26);
+  paperclip(g, sx + 14, sy - 16);
+
+  /** @type {any[]} */
+  const texts = [];
+  /**
+   * @param {number} tx
+   * @param {number} ty
+   * @param {string} value
+   * @param {number} px
+   * @param {string} color
+   * @param {Record<string, any>} [extra]
+   */
+  const type = (tx, ty, value, px, color, extra = {}) => {
+    const t = scene.add
+      .text(tx, ty, value, { fontFamily: FONT_DOC, fontSize: `${px}px`, color, ...extra })
+      .setOrigin(0, 0.5);
+    texts.push(t);
+    return t;
+  };
+
+  // Onglet et titre de la fiche.
+  texts.push(
+    scene.add
+      .text(x + w - 14 - tabW / 2, y - 3, 'CH. 12', {
+        fontFamily: FONT_DOC,
+        fontSize: `${size}px`,
+        color: '#3a2410',
+      })
+      .setOrigin(0.5),
+  );
+  type(sx + 36, sy + 14, wide ? 'FICHE D’ADMISSION' : 'ADMISSION', size, C.paperInk);
+
+  // Tampon rouge de l'hôpital, un peu de travers.
+  const stampW = wide ? 178 : 150;
+  const stampX = x + w / 2;
+  const stampY = sy + (wide ? 50 : 46);
+  const stamp = scene.add.graphics().setPosition(stampX, stampY).setAngle(-4);
+  stamp.lineStyle(2.5, STAMP_RED, 0.85).strokeRoundedRect(-stampW / 2, -17, stampW, 34, 4);
+  stamp.lineStyle(1, STAMP_RED, 0.85).strokeRoundedRect(-stampW / 2 + 4, -13, stampW - 8, 26, 2);
+  layer.add(stamp);
+  const stampText = (
+    /** @type {number} */ dy,
+    /** @type {string} */ value,
+    /** @type {number} */ px,
+  ) =>
+    texts.push(
+      scene.add
+        .text(stampX, stampY + dy, value, {
+          fontFamily: FONT_DOC,
+          fontSize: `${px}px`,
+          color: '#a3261d',
+        })
+        .setOrigin(0.5)
+        .setAngle(-4)
+        .setAlpha(0.9),
+    );
+  stampText(-5, 'HÔPITAL XINHE', wide ? 12 : 11);
+  stampText(7, 'CONCESSION FRANÇAISE', wide ? 9 : 8);
+
+  // Champs remplis à la machine : intitulé, valeur, ligne pointillée.
+  let cy = stampY + (wide ? 31 : 30);
+  const fields = [
+    // En colonne étroite, l'onglet « CH. 12 » suffit : on gagne deux lignes.
+    ...(wide
+      ? [['PATIENT', saved ? 'Chambre 12, hors de danger' : 'Chambre 12, fièvre forte']]
+      : []),
+    ['TRAITEMENT REÇU', '« Sérum de l’Aube »'],
+    ['PRESCRIPTEUR', 'Dr Kuroda, épidémiologiste japonais en visite'],
+  ];
+  for (const [name, value] of fields) {
+    type(left, cy, name, label, '#7a5f3c');
+    cy += label + 3;
+    for (const line of wrap(value, max)) {
+      type(left, cy, line, size, C.paperInk);
+      for (let dx = 0; dx < sw - 32; dx += 6) {
+        g.lineStyle(1, 0x9b8664, 0.8).lineBetween(left + dx, cy + 8, left + dx + 2, cy + 8);
+      }
+      cy += step;
+    }
+    cy += 3;
+  }
+
+  // Contexte, puis la mission soulignée en rouge.
+  cy += 4;
+  g.lineStyle(1, 0xc0a878, 1).lineBetween(sx + 8, cy - 8, sx + sw - 8, cy - 8);
+  for (const paragraph of CONTEXT) {
+    for (const line of wrap(paragraph, max)) {
+      type(left, cy, line, size, '#3b2a18');
+      cy += step;
+    }
+  }
+  cy += 3;
+  for (const line of wrap(MISSION, max)) {
+    const t = type(left, cy, line, size, '#7d1d15');
+    g.lineStyle(1, STAMP_RED, 0.6).lineBetween(left, cy + 8, left + t.width, cy + 8);
+    cy += step;
+  }
+  layer.add(texts);
+}
+
 /**
  * @param {any} scene Phaser.Scene
  * @param {any} layer
- * @param {Reading[] | null} readings
+ * @param {Reading[]} readings
  */
 function drawChart(scene, layer, readings) {
   const g = scene.add.graphics();
   layer.add(g);
-  if (!readings) {
-    g.fillStyle(C.ink, 0.55).fillRoundedRect(640, 214, 297, 170, 6);
-    g.fillStyle(0xd0a76c, 1).fillRoundedRect(634, 205, 297, 170, 6);
-    g.fillStyle(C.paper, 1).fillRect(654, 258, 257, 46);
-    g.lineStyle(3, C.ink, 1).strokeRoundedRect(634, 205, 297, 170, 6);
-    g.strokeRect(654, 258, 257, 46);
-    layer.add(
-      scene.add
-        .text(782, 281, 'Dossier de la chambre 12', {
-          fontFamily: FONT_DOC,
-          fontSize: '16px',
-          color: C.paperInk,
-        })
-        .setOrigin(0.5),
-    );
-    return;
-  }
-
   g.fillStyle(C.ink, 0.55).fillRect(636, 173, 301, 255);
   g.fillStyle(C.paper, 1).fillRect(631, 167, 301, 255);
   g.lineStyle(3, C.ink, 1).strokeRect(631, 167, 301, 255);
+  paperclip(g, 914, 152);
   layer.add(
     scene.add
       .text(782, 186, 'Chambre 12 · Température (°C)', {
@@ -217,7 +380,14 @@ export function render(scene, view) {
 
   for (const bottle of view.bottles)
     drawBottle(scene, layer, ready, bottle, bottle.index === view.administered);
-  drawChart(scene, layer, view.chart);
+  const saved = view.administered !== null;
+  if (view.chart) {
+    // Courbe à droite de l'armoire, dossier dans la colonne de gauche.
+    drawDossier(scene, layer, { x: 10, y: 122, w: 202, h: 396 }, saved);
+    drawChart(scene, layer, view.chart);
+  } else {
+    drawDossier(scene, layer, { x: 632, y: 122, w: 308, h: 390 }, saved);
+  }
   return layer;
 }
 
