@@ -4,9 +4,61 @@
  * Coordonnées partagées avec l'écran : colonnes A, B, C… et lignes 1, 2, 3…
  */
 import { doc, h, mount } from '../kit/dom.js';
+import { roleCard } from '../kit/role.js';
 
 const col = (/** @type {number} */ x) => String.fromCharCode(65 + x);
 const coord = (/** @type {{ x: number, y: number }} */ c) => `${col(c.x)}${c.y + 1}`;
+const ARROWS = {
+  up: { symbol: '↑', name: 'Haut', area: '1 / 2' },
+  down: { symbol: '↓', name: 'Bas', area: '3 / 2' },
+  left: { symbol: '←', name: 'Gauche', area: '2 / 1' },
+  right: { symbol: '→', name: 'Droite', area: '2 / 3' },
+};
+
+/** @param {any} view */
+function instructions(view) {
+  if (view.controls) {
+    const shared = view.controls.shared;
+    const vertical = view.controls.dirs.includes('up');
+    const teammate = vertical ? view.pilot : view.vPilot;
+    return roleCard({
+      role: shared ? (vertical ? 'Pilote haut et bas' : 'Pilote gauche et droite') : 'Pilote',
+      goal: 'Fais avancer l’agent jusqu’à la sortie verte.',
+      steps: [
+        'Repère la case de l’agent sur l’écran commun.',
+        ...(view.hasDrones ? ['Attends que la case visée soit libre de drones.'] : []),
+        'Appuie une fois sur la flèche annoncée.',
+        ...(shared ? ['Laisse l’autre pilote jouer quand c’est sa direction.'] : []),
+      ],
+      talk: shared
+        ? `Demande le prochain pas aux guides, puis annonce à ${teammate} qui doit jouer.`
+        : view.splitPlan
+          ? 'Demande le prochain pas au guide qui voit ta case.'
+          : 'Demande au guide le prochain pas depuis ta case.',
+    });
+  }
+
+  const { from, to } = view.blueprint;
+  const partial = from !== 0 || to !== view.size - 1;
+  const pilots = view.vPilot
+    ? `aux pilotes ${view.pilot} et ${view.vPilot}`
+    : `au pilote ${view.pilot}`;
+  const trapGuide = view.traps?.length > 0;
+  return roleCard({
+    role: trapGuide ? 'Guide du plan et des pièges' : 'Guide du plan',
+    goal: partial
+      ? `Guide l’agent dans les colonnes ${col(from)} à ${col(to)}.`
+      : 'Guide l’agent jusqu’à la sortie grâce au plan.',
+    steps: [
+      'Retrouve sur le plan la case affichée à l’écran.',
+      'Repère les passages sans trait épais.',
+      ...(trapGuide ? ['Annonce les cases piégées à toute l’équipe.'] : []),
+      'Donne une direction à la fois.',
+    ],
+    talk: `Demande ${pilots} la case actuelle.${partial ? ' Demande à l’autre guide de prendre le relais à la limite du plan.' : ''}`,
+    warn: trapGuide ? 'Si l’agent entre dans une case piégée, il retourne au départ.' : undefined,
+  });
+}
 
 /** @param {any} view */
 function blueprint(view) {
@@ -45,7 +97,7 @@ function blueprint(view) {
     h(
       'p',
       { class: 'note-doc' },
-      'D = départ · S = sortie · trait épais = mur invisible à l’écran',
+      'D = départ. S = sortie. Un trait épais signale un mur laser invisible à l’écran. Passe entre les cases sans franchir ces traits.',
     ),
   );
 }
@@ -56,21 +108,11 @@ function blueprint(view) {
  * @param {(action: unknown) => void} send
  */
 export function render(container, view, send) {
+  /** @type {(keyof typeof ARROWS)[]} */
   const mine = view.controls?.dirs ?? [];
-  // Une flèche qui n'est pas à moi reste visible mais grisée : on voit ce que fait l'autre pilote.
-  const arrow = (/** @type {string} */ dir, /** @type {string} */ label) =>
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'chip pad',
-        disabled: !mine.includes(dir),
-        onclick: () => send({ type: 'move', dir }),
-      },
-      label,
-    );
   mount(
     container,
+    instructions(view),
     view.solved && h('p', { class: 'success' }, 'L’agent a traversé le laboratoire.'),
     view.blueprint && blueprint(view),
     view.traps &&
@@ -79,41 +121,34 @@ export function render(container, view, send) {
         'capteurs',
         h('p', {}, `Cases piégées (invisibles à l’écran) : ${view.traps.map(coord).join(', ')}.`),
       ),
-    view.controls
-      ? h(
-          'section',
-          { class: 'ctrl' },
-          h(
-            'p',
-            { class: 'who' },
-            !view.controls.shared
-              ? 'Vous pilotez l’agent'
-              : mine.includes('up')
-                ? 'Vous pilotez : haut et bas'
-                : 'Vous pilotez : gauche et droite',
-          ),
-          view.controls.shared &&
-            h(
-              'p',
-              { class: 'note' },
-              'Un coéquipier tient les deux autres directions : annoncez chaque pas.',
-            ),
-          h(
-            'div',
-            { class: 'dpad' },
-            h('span', {}),
-            arrow('up', '▲'),
-            h('span', {}),
-            arrow('left', '◀'),
-            h('span', {}),
-            arrow('right', '▶'),
-            h('span', {}),
-            arrow('down', '▼'),
-            h('span', {}),
-          ),
-          h('p', { class: 'note' }, 'Les murs sont invisibles : écoutez celui qui a le plan.'),
-        )
-      : h('p', { class: 'note' }, `C’est ${view.pilot} qui pilote l’agent : guidez-le.`),
+    view.controls &&
+      h(
+        'section',
+        { class: 'ctrl' },
+        h(
+          'div',
+          {
+            class: 'dpad',
+            style: view.controls.shared
+              ? `grid-template-columns: repeat(${mine.includes('up') ? 1 : 2}, 1fr)`
+              : undefined,
+          },
+          mine.map((dir) => {
+            const { symbol, name, area } = ARROWS[dir];
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: 'chip pad',
+                'aria-label': name,
+                style: view.controls.shared ? undefined : `grid-area: ${area}`,
+                onclick: () => send({ type: 'move', dir }),
+              },
+              symbol,
+            );
+          }),
+        ),
+      ),
   );
 }
 

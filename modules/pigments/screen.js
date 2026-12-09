@@ -7,10 +7,10 @@ import { comicCaption, prepareLayer } from '../kit/assets.js';
 /** @typedef {import('./server.js').ScreenView} ScreenView */
 
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
-const FONT_DOC = "'Special Elite', 'Courier New', monospace";
+const FONT_UI = 'Arial, sans-serif';
 const LAYER = '__pigmentsLayer';
 const INK = 0x0b0b0c;
-const BOWL = { x: 480, y: 460 };
+const BOWL = { x: 480, y: 411 };
 
 const IMAGES = Object.freeze({
   'pigments-bg': new URL('./assets/background.webp', import.meta.url).href,
@@ -18,8 +18,8 @@ const IMAGES = Object.freeze({
 });
 /** Zone d'enduit nu dans l'image de la fresque (fractions de sa taille). */
 const PATCH = Object.freeze({ x: 0.69, y: 0.325, w: 0.45, h: 0.43 });
-/** Fresque affichée : centre et largeur. */
-const FRESCO = Object.freeze({ x: 480, y: 212, w: 440 });
+/** Cadre maximal de la fresque, entre l’objectif et les messages du godet. */
+const FRESCO = Object.freeze({ x: 480, y: 195, w: 440, h: 260 });
 
 /** @param {string} css */
 const hex = (css) => Number.parseInt(css.slice(1), 16);
@@ -45,37 +45,26 @@ function drawBowl(scene, layer, view) {
     bowl.fillStyle(hex(view.mix)).fillEllipse(x, y + 2, 304, 34);
     bowl.lineStyle(2, 0xf6e6c6, 0.4).lineBetween(x - 86, y - 5, x - 36, y - 5);
   }
-  layer.add(
-    scene.add
-      .text(x, y + 43, view.mix ? 'Godet' : 'Godet vide', {
-        fontFamily: FONT_DOC,
-        fontSize: '15px',
-        color: '#f4e3bf',
-      })
-      .setOrigin(0.5),
+  const amounts = view.contents.map(
+    ({ pigment, amount }) => `${pigment} : ${amount} ${amount > 1 ? 'parts' : 'part'}`,
   );
-
-  view.holding.forEach(({ color }, index) => {
-    const offset = index - (view.holding.length - 1) / 2;
-    const topX = x + offset * 46;
-    const endX = x + offset * 34;
-    const topY = y - 57;
-    const paint = hex(color);
-    bowl.lineStyle(9, INK, 0.8).lineBetween(topX, topY, endX, y);
-    bowl.lineStyle(5, paint).lineBetween(topX, topY, endX, y);
-    bowl.lineStyle(2, paint, 0.9).strokeEllipse(endX, y + 1, 23, 8);
-    if (reducedMotion()) return;
-    const drop = scene.add.circle(topX, topY, 2, 0xfff0ce, 0.8);
-    layer.add(drop);
-    const flow = scene.tweens.add({
-      targets: drop,
-      x: endX,
-      y,
-      duration: 360,
-      delay: index * 75,
-      repeat: -1,
-    });
-    drop.once('destroy', () => flow.remove());
+  const labels = amounts.length ? amounts : ['Godet vide'];
+  labels.forEach((label, index) => {
+    const row = Math.floor(index / 3);
+    const column = index % 3;
+    const columns = Math.min(3, labels.length - row * 3);
+    const left = x + (column - (columns - 1) / 2) * 295;
+    const caption = scene.add
+      .text(left, 486 + row * 30, label, {
+        fontFamily: FONT_UI,
+        fontSize: '19px',
+        color: '#fff2d6',
+        backgroundColor: '#201810',
+        padding: { x: 8, y: 2 },
+      })
+      .setOrigin(0.5);
+    caption.setScale(Math.min(1, 275 / caption.width), 1);
+    layer.add(caption);
   });
 }
 
@@ -92,7 +81,7 @@ export function render(scene, view) {
   let patch = { x: FRESCO.x + 80, y: FRESCO.y - 30, w: 150, h: 96 };
   if (ready) {
     const fresco = scene.add.image(FRESCO.x, FRESCO.y, 'pigments-fresco');
-    fresco.setScale(FRESCO.w / fresco.width);
+    fresco.setScale(Math.min(FRESCO.w / fresco.width, FRESCO.h / fresco.height));
     const fw = fresco.displayWidth;
     const fh = fresco.displayHeight;
     g.fillStyle(INK, 0.6).fillRect(FRESCO.x - fw / 2 + 6, FRESCO.y - fh / 2 + 6, fw, fh);
@@ -104,8 +93,8 @@ export function render(scene, view) {
       h: fh * PATCH.h,
     };
   } else {
-    g.fillStyle(0xd9c3a0).fillRect(262, 92, 436, 250);
-    g.lineStyle(5, INK).strokeRect(262, 92, 436, 250);
+    g.fillStyle(0xd9c3a0).fillRect(262, 70, 436, 250);
+    g.lineStyle(5, INK).strokeRect(262, 70, 436, 250);
   }
 
   const paint = scene.add.graphics();
@@ -126,15 +115,24 @@ export function render(scene, view) {
     );
   }
 
-  comicCaption(
-    scene,
-    layer,
-    480,
-    378,
-    view.solved
-      ? 'La fresque est achevée.'
-      : 'Mélangez la couleur de la fresque : le maître d’atelier voit la vraie teinte.',
+  layer.add(
+    scene.add
+      .text(
+        480,
+        31,
+        view.solved ? 'La fresque est achevée.' : 'Recréez la couleur de la fresque.',
+        {
+          fontFamily: FONT_UI,
+          fontSize: '26px',
+          fontStyle: 'bold',
+          color: '#fff2d6',
+          backgroundColor: '#201810',
+          padding: { x: 14, y: 5 },
+        },
+      )
+      .setOrigin(0.5),
   );
+  if (view.feedback) comicCaption(scene, layer, 480, 352, view.feedback);
   drawBowl(scene, layer, view);
   return layer;
 }

@@ -2,7 +2,7 @@
 /**
  * Énigme « Les engrenages » (Florence 1503, Alan), écran commun Phaser 3 de 960 × 540.
  */
-import { comicCaption, prepareLayer } from '../kit/assets.js';
+import { prepareLayer } from '../kit/assets.js';
 
 /**
  * @typedef {'A' | 'B'} PathId
@@ -202,7 +202,17 @@ export function render(scene, view) {
     pin(sketch, x, 136, 3.5);
     pin(sketch, x, 465, 3.5);
   }
-  comicCaption(scene, layer, 480, 110, "La machine volante : faites monter l'aile");
+  sketch.fillStyle(INK, 0.85).fillRoundedRect(192, 76, 576, 42, 4);
+  layer.add(
+    scene.add
+      .text(480, 97, 'Tourne la manivelle pour lever l’aile.', {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '26px',
+        fontStyle: 'bold',
+        color: '#f7ebcc',
+      })
+      .setOrigin(0.5),
+  );
 
   sketch.fillStyle(0xf7ebcc, 1).fillRoundedRect(595, 138, 295, 46, 4);
   sketch.lineStyle(1.5, INK, 1).strokeRoundedRect(595, 138, 295, 46, 4);
@@ -237,10 +247,10 @@ export function render(scene, view) {
       const entry = gear(scene, x, y, i, end);
       layer.add(entry.wheel);
       if (!end) {
-        const tag = inkText(scene, x, y + RADIUS + 15, name, 14)
+        const tag = inkText(scene, x, y + RADIUS + 15, name, 16)
           .setOrigin(0.5)
           .setBackgroundColor('#f6e8c5')
-          .setPadding(6, 2);
+          .setPadding(4, 2);
         layer.add(tag);
       }
       return entry;

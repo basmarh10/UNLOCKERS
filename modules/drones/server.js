@@ -4,8 +4,8 @@
  *
  * L'agent doit traverser le laboratoire du Cartographe. Les murs laser sont invisibles à
  * l'écran : seul le plan (sur un autre téléphone, coupé en deux à partir de 3 joueurs) les
- * montre. Le pilote a les flèches. Des drones patrouillent (hook `tick`) ; à 4 joueurs,
- * deux pièges invisibles ne figurent que sur un téléphone.
+ * montre. À 4 joueurs, deux pilotes se partagent les flèches et un des plans est
+ * accompagné du relevé des pièges invisibles. Des drones patrouillent (hook `tick`).
  * Mur = erreur (l'agent reste sur place) ; drone ou piège = erreur et retour au départ.
  *
  * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
@@ -32,6 +32,7 @@ import { randInt, shuffle } from '../kit/rng.js';
  * @property {Slot | null} vPilot
  * @property {string | null} flash  dernier incident ('wall' | 'drone' | 'trap'), pour l'écran
  * @property {boolean} solved
+ * @typedef {Pick<DronesState, 'size' | 'open' | 'start' | 'exit' | 'drones' | 'traps'>} Layout
  */
 
 export const DIRS = Object.freeze({
@@ -40,6 +41,8 @@ export const DIRS = Object.freeze({
   left: { dx: -1, dy: 0 },
   right: { dx: 1, dy: 0 },
 });
+
+const MAX_LAYOUT_ATTEMPTS = 16;
 
 /** Clé d'un passage, indépendante du sens. */
 export const passage = (/** @type {Cell} */ a, /** @type {Cell} */ b) =>
@@ -72,6 +75,8 @@ export function carveMaze(rng, size) {
   return open;
 }
 
+const patrolPeriod = (/** @type {number} */ size) => (size - 1) * 2;
+
 /**
  * Position d'un drone : aller-retour sur sa ligne, une case par seconde.
  * @param {Drone} drone
@@ -79,7 +84,7 @@ export function carveMaze(rng, size) {
  * @param {number} clock
  */
 export function droneAt(drone, size, clock) {
-  const period = (size - 1) * 2;
+  const period = patrolPeriod(size);
   const t = (clock + drone.offset) % period;
   return { x: t < size ? t : period - t, y: drone.row };
 }
@@ -161,10 +166,10 @@ export function vPilotOf(state, slots) {
 export function dirsOf(
   /** @type {DronesState} */ state,
   /** @type {Slot} */ slot,
-  /** @type {readonly Slot[]} */ slots,
+  /** @type {readonly Slot[] | undefined} */ slots,
 ) {
-  const pilot = pilotOf(state, slots);
-  const vPilot = vPilotOf(state, slots);
+  const pilot = slots ? pilotOf(state, slots) : state.pilot;
+  const vPilot = slots ? vPilotOf(state, slots) : state.vPilot;
   if (!vPilot) return slot === pilot ? ['up', 'down', 'left', 'right'] : [];
   if (slot === pilot) return ['left', 'right'];
   if (slot === vPilot) return ['up', 'down'];
@@ -172,8 +177,8 @@ export function dirsOf(
 }
 
 /**
- * Chemin le plus court du départ à la sortie (pour le debug et les tests).
- * @param {DronesState} state
+ * Chemin le plus court du départ à la sortie par les passages ouverts.
+ * @param {Pick<Layout, 'open' | 'start' | 'exit'>} state
  * @returns {string[]} directions
  */
 export function shortestPath(state) {
@@ -202,31 +207,117 @@ export function shortestPath(state) {
   return dirs;
 }
 
+/**
+ * Vérifie les déplacements à phase constante et les attentes d'un tick.
+ * Le départ est hors patrouille : on peut y attendre n'importe quelle phase.
+ * @param {Layout} layout
+ */
+function hasSafePath(layout) {
+  const { size, start, exit, drones, traps } = layout;
+  const open = new Set(layout.open);
+  const period = drones.length ? patrolPeriod(size) : 1;
+  const cellKey = (/** @type {Cell} */ cell) => `${cell.x},${cell.y}`;
+  const trapKeys = traps.map(cellKey);
+  const blocked = Array.from(
+    { length: period },
+    (_, phase) => new Set([...trapKeys, ...drones.map((d) => cellKey(droneAt(d, size, phase)))]),
+  );
+  /** @type {{ cell: Cell, phase: number }[]} */
+  const queue = [];
+  const seen = new Set();
+  const visit = (/** @type {Cell} */ cell, /** @type {number} */ phase) => {
+    const key = cellKey(cell);
+    const phaseKey = `${phase}:${key}`;
+    if (blocked[phase].has(key) || seen.has(phaseKey)) return;
+    seen.add(phaseKey);
+    queue.push({ cell, phase });
+  };
+
+  visit(start, 0);
+  for (let i = 0; i < queue.length; i += 1) {
+    const { cell, phase } = queue[i];
+    if (same(cell, exit)) return true;
+    for (const { dx, dy } of Object.values(DIRS)) {
+      const next = { x: cell.x + dx, y: cell.y + dy };
+      if (open.has(passage(cell, next))) visit(next, phase);
+    }
+    visit(cell, (phase + 1) % period);
+  }
+  return false;
+}
+
+/**
+ * Place les pièges hors du chemin le plus court.
+ * @param {() => number} rng
+ * @param {Layout} layout
+ */
+function placeTraps(rng, layout) {
+  const { start, size } = layout;
+  const onPath = new Set([`${start.x},${start.y}`]);
+  let c = start;
+  for (const dir of shortestPath(layout)) {
+    const { dx, dy } = DIRS[/** @type {keyof typeof DIRS} */ (dir)];
+    c = { x: c.x + dx, y: c.y + dy };
+    onPath.add(`${c.x},${c.y}`);
+  }
+  const free = [];
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) if (!onPath.has(`${x},${y}`)) free.push({ x, y });
+  }
+  return shuffle(rng, free).slice(0, 2);
+}
+
+/**
+ * @param {() => number} rng
+ * @param {number} n
+ * @returns {Layout}
+ */
+function generateLayout(rng, n) {
+  const size = n <= 2 ? 5 : 6;
+  const start = { x: 0, y: size - 1 };
+  const exit = { x: size - 1, y: 0 };
+  const rows = Array.from({ length: size - 2 }, (_, i) => i + 1);
+  const droneCount = Math.max(0, n - 2);
+
+  for (let attempt = 0; attempt < MAX_LAYOUT_ATTEMPTS; attempt += 1) {
+    const open = carveMaze(rng, size);
+    const drones = shuffle(rng, rows)
+      .slice(0, droneCount)
+      .map((row) => ({ row, offset: randInt(rng, 0, patrolPeriod(size) - 1) }));
+    /** @type {Layout} */
+    const layout = { size, open, start, exit, drones, traps: [] };
+    if (n >= 4) layout.traps = placeTraps(rng, layout);
+    if (hasSafePath(layout)) return layout;
+  }
+
+  // Repli : les lignes se rejoignent dans la colonne de droite. À la phase zéro,
+  // les drones sont à gauche et le trajet par le bas puis à droite évite les pièges.
+  const open = [];
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 1; x < size; x += 1) {
+      open.push(passage({ x: x - 1, y }, { x, y }));
+    }
+    if (y > 0) open.push(passage({ x: exit.x, y: y - 1 }, { x: exit.x, y }));
+  }
+  const drones = rows.slice(0, droneCount).map((row) => ({ row, offset: 0 }));
+  const traps =
+    n >= 4
+      ? [
+          { x: 0, y: 0 },
+          { x: 1, y: 0 },
+        ]
+      : [];
+  return { size, open, start, exit, drones, traps };
+}
+
 /** @type {import('@unlockers/shared/types.js').ModuleDefinition<DronesState>} */
 export default {
   setup({ slots, rng }) {
     const n = slots.length;
-    const size = n <= 2 ? 5 : 6;
-    const open = carveMaze(rng, size);
-    const start = { x: 0, y: size - 1 };
-    const exit = { x: size - 1, y: 0 };
-    const rows = shuffle(
-      rng,
-      Array.from({ length: size - 2 }, (_, i) => i + 1),
-    );
-    const droneCount = n <= 2 ? 0 : n - 2;
-    const drones = rows
-      .slice(0, droneCount)
-      .map((row) => ({ row, offset: randInt(rng, 0, (size - 1) * 2 - 1) }));
-    /** @type {DronesState} */
-    const draft = {
-      size,
-      open,
-      start,
-      exit,
-      agent: start,
-      drones,
-      traps: [],
+    const layout = generateLayout(rng, n);
+    return {
+      ...layout,
+      agent: layout.start,
       clock: 0,
       pilotIndex: 1,
       pilot: /** @type {Slot} */ (controllerAt(slots, 1)),
@@ -235,29 +326,21 @@ export default {
       flash: null,
       solved: false,
     };
-    if (n >= 4) {
-      // Pièges : hors du chemin le plus court (sinon la partie serait bloquée).
-      const onPath = new Set([`${start.x},${start.y}`]);
-      let c = start;
-      for (const dir of shortestPath(draft)) {
-        const { dx, dy } = DIRS[/** @type {keyof typeof DIRS} */ (dir)];
-        c = { x: c.x + dx, y: c.y + dy };
-        onPath.add(`${c.x},${c.y}`);
-      }
-      const free = [];
-      for (let y = 0; y < size; y += 1) {
-        for (let x = 0; x < size; x += 1) if (!onPath.has(`${x},${y}`)) free.push({ x, y });
-      }
-      draft.traps = shuffle(rng, free).slice(0, 2);
-    }
-    return draft;
   },
 
   viewFor(state, slot, slots) {
     const pilot = pilotOf(state, slots);
+    const vPilot = vPilotOf(state, slots);
     const piece = piecesBySlot(state, slots)[slot];
     /** @type {any} */
-    const view = { size: state.size, pilot, solved: state.solved };
+    const view = {
+      size: state.size,
+      pilot,
+      vPilot,
+      splitPlan: slots.length >= 3,
+      hasDrones: state.drones.length > 0,
+      solved: state.solved,
+    };
     const dirs = dirsOf(state, slot, slots);
     if (dirs.length) view.controls = { dirs, shared: dirs.length < 4 };
     if (piece?.cols) {
@@ -295,12 +378,11 @@ export default {
    * @param {Slot[]} [slots]
    */
   handleAction(state, slot, action, slots) {
-    const present = slots ?? [state.pilot, ...(state.vPilot ? [state.vPilot] : [])];
     const a = /** @type {{ type?: unknown, dir?: unknown }} */ (action ?? {});
     if (a.type !== 'move' || typeof a.dir !== 'string' || !(a.dir in DIRS)) {
       throw new Error('Action inconnue');
     }
-    if (!dirsOf(state, slot, present).includes(a.dir))
+    if (!dirsOf(state, slot, slots).includes(a.dir))
       throw new Error('Ce n’est pas votre direction');
     if (state.solved) throw new Error('Déjà sorti');
     const { dx, dy } = DIRS[/** @type {keyof typeof DIRS} */ (a.dir)];
@@ -336,8 +418,9 @@ export default {
 };
 
 /**
- * Aide au debug (bac à sable uniquement). `solve` suit le chemin le plus court (sans
- * attendre les drones : à rejouer si un drone passe).
+ * Le bac à sable exécute les actions de `solve` en boucle synchrone et les ticks
+ * arrivent séparément. `solve` renvoie le chemin le plus court. Si les drones
+ * bloquent le passage, jouer les déplacements à la main en attendant les phases sûres.
  * @type {{ solution: (state: DronesState) => string, solve: (state: DronesState, slots: Slot[]) => [Slot, unknown][] }}
  */
 export const debug = {

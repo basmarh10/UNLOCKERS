@@ -29,9 +29,14 @@ import telegramServer from './telegram/server.js';
 import vaultConfig from './vault/config.json' with { type: 'json' };
 import vaultServer from './vault/server.js';
 
-/** @type {Array<{ config: import('@unlockers/shared/types.js').ModuleConfig, server: import('@unlockers/shared/types.js').ModuleDefinition }>} */
+/**
+ * L'ordre compte : en mode histoire (serveur), les énigmes se jouent dans cet ordre à
+ * l'intérieur de chaque époque. Le télégramme n'a pas d'époque : il n'est plus joué en mode
+ * histoire, mais reste ici pour les tests du serveur de Basma.
+ * @type {Array<{ config: import('@unlockers/shared/types.js').ModuleConfig, server: import('@unlockers/shared/types.js').ModuleDefinition }>}
+ */
 export const modules = [
-  { config: pharmacyConfig, server: pharmacyServer }, // module 2 (Alan)
+  { config: pharmacyConfig, server: pharmacyServer }, // Shanghai, pharmacie (Alan)
   { config: autopsyConfig, server: autopsyServer }, // Shanghai, autopsie (Alan)
   { config: codexConfig, server: codexServer }, // Florence, codex miroir (Alan)
   { config: pigmentsConfig, server: pigmentsServer }, // Florence, pigments (Alan)
@@ -39,6 +44,6 @@ export const modules = [
   { config: dronesConfig, server: dronesServer }, // Néo-Paris, drones (Alan)
   { config: melodyConfig, server: melodyServer }, // Néo-Paris, mélodie (Alan)
   { config: hologramsConfig, server: hologramsServer }, // Néo-Paris, hologrammes (Alan)
-  { config: telegramConfig, server: telegramServer }, // module 3 (Basma)
+  { config: telegramConfig, server: telegramServer }, // sans époque, hors mode histoire (Basma)
   { config: vaultConfig, server: vaultServer }, // module final (les 3)
 ];

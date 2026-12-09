@@ -7,11 +7,11 @@
 import { prepareLayer } from '../kit/assets.js';
 
 const C = Object.freeze({ holo: 0x5fd4e6, base: 0x3a4652, red: 0xe2582f });
-const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const LAYER = '__hologramsLayer';
 /** Pied des hologrammes : sur l'estrade du décor. */
-const BASE_Y = 420;
+const BASE_Y = 407;
+const COLUMN_WIDTH = 174;
 
 /** Décor : la galerie des fondateurs, une rotonde sous coupole de verre avec une estrade. */
 const IMAGES = Object.freeze({
@@ -20,27 +20,45 @@ const IMAGES = Object.freeze({
 });
 
 /**
+ * @param {any} text Phaser.GameObjects.Text
+ * @param {number} width
+ * @param {number} height
+ */
+function fitText(text, width, height) {
+  return text.setScale(Math.min(1, width / text.width, height / text.height));
+}
+
+/**
  * @param {any} scene Phaser.Scene
  * @param {{ founders: { number: number, name: string, lines: string[] }[], solved: boolean, unmasked: number | null }} view
  */
 export function render(scene, view) {
   const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'holograms-bg');
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const cartographer = view.founders.find((founder) => founder.number === view.unmasked);
+  const objective = cartographer
+    ? `Le Cartographe est ${cartographer.name}.`
+    : 'Croisez vos souvenirs pour démasquer le Cartographe.';
 
   layer.add(
-    scene.add
-      .text(480, 122, 'LES FONDATEURS DE L’AGENCE  ·  QUI EST LE CARTOGRAPHE ?', {
-        fontFamily: FONT_DISPLAY,
-        fontSize: '18px',
-        color: '#8fe6f2',
-        backgroundColor: 'rgba(12,16,20,0.85)',
-        padding: { x: 10, y: 3 },
-      })
-      .setOrigin(0.5),
+    fitText(
+      scene.add
+        .text(480, 128, objective, {
+          fontFamily: FONT_BODY,
+          fontSize: '28px',
+          fontStyle: 'bold',
+          color: '#e6eef4',
+          backgroundColor: 'rgba(12,16,20,0.9)',
+          padding: { x: 14, y: 6 },
+        })
+        .setOrigin(0.5),
+      896,
+      52,
+    ),
   );
 
   view.founders.forEach((f, i) => {
-    const x = 120 + i * 180;
+    const x = 112 + i * 184;
     const caught = view.unmasked === f.number;
     const color = caught ? C.red : C.holo;
     const figure = scene.add.container(x, 0);
@@ -73,50 +91,39 @@ export function render(scene, view) {
       });
     }
     layer.add(
-      scene.add
-        .text(x, BASE_Y + 16, `${f.number}. ${f.name}`, {
-          fontFamily: FONT_BODY,
-          fontSize: '14px',
-          color: caught ? '#ff9a6b' : '#e6eef4',
-          fontStyle: 'bold',
-          backgroundColor: 'rgba(12,16,20,0.9)',
-          padding: { x: 6, y: 2 },
-        })
-        .setOrigin(0.5),
+      fitText(
+        scene.add
+          .text(x, 411, `${f.number}. ${f.name}`, {
+            fontFamily: FONT_BODY,
+            fontSize: '17px',
+            color: caught ? '#ff9a6b' : '#e6eef4',
+            fontStyle: 'bold',
+            backgroundColor: 'rgba(12,16,20,0.9)',
+            padding: { x: 6, y: 2 },
+          })
+          .setOrigin(0.5, 0),
+        COLUMN_WIDTH,
+        23,
+      ),
     );
     layer.add(
-      scene.add
-        .text(x, BASE_Y + 34, f.lines.join('\n'), {
-          fontFamily: FONT_BODY,
-          fontSize: '11px',
-          color: '#c8d4de',
-          backgroundColor: 'rgba(12,16,20,0.85)',
-          padding: { x: 6, y: 3 },
-          align: 'center',
-          lineSpacing: 3,
-        })
-        .setOrigin(0.5, 0),
+      fitText(
+        scene.add
+          .text(x, 436, f.lines.join('\n'), {
+            fontFamily: FONT_BODY,
+            fontSize: '15px',
+            color: '#e6eef4',
+            backgroundColor: 'rgba(12,16,20,0.9)',
+            padding: { x: 6, y: 3 },
+            align: 'center',
+            wordWrap: { width: COLUMN_WIDTH - 12 },
+          })
+          .setOrigin(0.5, 0),
+        COLUMN_WIDTH,
+        92,
+      ),
     );
   });
-
-  layer.add(
-    scene.add
-      .text(
-        480,
-        156,
-        view.solved
-          ? 'Le Cartographe est démasqué : c’est le fondateur de l’Agence.'
-          : 'Croisez vos souvenirs : un seul fondateur correspond à tous.',
-        {
-          fontFamily: FONT_BODY,
-          fontSize: '15px',
-          color: '#e6eef4',
-          backgroundColor: 'rgba(12,16,20,0.85)',
-          padding: { x: 8, y: 2 },
-        },
-      )
-      .setOrigin(0.5),
-  );
   return layer;
 }
 

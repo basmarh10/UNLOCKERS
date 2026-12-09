@@ -21,6 +21,7 @@ import { shuffle } from '../kit/rng.js';
  * @property {string[]} names
  * @property {number} target
  * @property {(keyof Founder)[]} clues
+ * @property {Partial<Record<Slot, number[]>>} [memoriesBySlot]
  * @property {number} accuserIndex
  * @property {Slot} accuser
  * @property {boolean} solved
@@ -66,7 +67,7 @@ export const RIDDLES = Object.freeze({
   implant: {
     'à l’œil': 'son regard clignotait d’une lueur qui n’avait rien d’humain.',
     'à la tempe': 'une petite lumière pulsait sur le côté de son crâne.',
-    aucun: 'rien de mécanique en lui : un homme entièrement de chair.',
+    aucun: 'aucune lueur mécanique ne brillait sur son visage.',
   },
   eyes: {
     bleus: 'ses yeux avaient la couleur du ciel d’été au-dessus de Florence.',
@@ -101,10 +102,16 @@ export function clueText(founder, clue, i, riddle = false) {
   const value = founder[clue];
   const origin = ORIGINS[i % ORIGINS.length];
   if (riddle) return `Souvenir (${origin}) : ${/** @type {any} */ (RIDDLES)[clue][value]}`;
+  /** @type {Record<string, string>} */
+  const badgeFacts = {
+    compas: 'l’insigne du compas',
+    étoile: 'l’insigne de l’étoile',
+    aucun: 'aucun insigne',
+  };
   const fact = {
     implant: value === 'aucun' ? 'aucun implant' : `un implant ${value}`,
     eyes: `les yeux ${value}`,
-    badge: value === 'aucun' ? 'aucun insigne' : `l’insigne du ${value}`,
+    badge: badgeFacts[value],
     scar: value === 'aucune' ? 'aucune cicatrice' : `une cicatrice ${value}`,
     accessory: `une ${value}`.replace('une gants', 'des gants'),
   }[clue];
@@ -122,6 +129,17 @@ export function accuserOf(state, slots) {
     : /** @type {Slot} */ (controllerAt(slots, state.accuserIndex));
 }
 
+/**
+ * @param {readonly string[]} clues
+ * @param {readonly Slot[]} slots
+ */
+function distributeMemories(clues, slots) {
+  return distribute(
+    clues.map((_, i) => i),
+    slots,
+  );
+}
+
 /** @type {import('@unlockers/shared/types.js').ModuleDefinition<HologramsState>} */
 export default {
   setup({ slots, rng }) {
@@ -132,6 +150,7 @@ export default {
       names: shuffle(rng, NAMES).slice(0, 5),
       target,
       clues: /** @type {(keyof Founder)[]} */ (clues),
+      memoriesBySlot: distributeMemories(clues, slots),
       accuserIndex: n - 1,
       accuser: /** @type {Slot} */ (controllerAt(slots, n - 1)),
       solved: false,
@@ -141,9 +160,8 @@ export default {
 
   viewFor(state, slot, slots) {
     const accuser = accuserOf(state, slots);
-    // Les souvenirs sont répartis entre TOUS les joueurs (personne ne les a tous).
-    const order = state.clues.map((_, i) => i);
-    const mine = distribute(order, slots)[slot] ?? [];
+    const memoriesBySlot = state.memoriesBySlot ?? distributeMemories(state.clues, slots);
+    const mine = memoriesBySlot[slot] ?? [];
     const target = state.founders[state.target];
     return {
       accuser,
@@ -151,6 +169,27 @@ export default {
       memories: mine.map((i) => clueText(target, state.clues[i], i, state.riddles)),
       names: slot === accuser ? [...state.names] : null,
     };
+  },
+
+  redistribute(state, slots) {
+    if (slots.length === 0) return state;
+
+    const previousMemories = state.memoriesBySlot ?? distributeMemories(state.clues, slots);
+    const memoriesBySlot = Object.fromEntries(
+      slots.map((slot) => [slot, [...(previousMemories[slot] ?? [])]]),
+    );
+
+    for (const [owner, memories] of Object.entries(previousMemories)) {
+      if (Object.hasOwn(memoriesBySlot, owner)) continue;
+      for (const memory of memories) {
+        const recipient = slots.reduce((least, slot) =>
+          memoriesBySlot[slot].length < memoriesBySlot[least].length ? slot : least,
+        );
+        memoriesBySlot[recipient].push(memory);
+      }
+    }
+
+    return { ...state, memoriesBySlot };
   },
 
   screenView(state) {
@@ -179,11 +218,16 @@ export default {
     if (slot !== accuser) throw new Error('Seul l’accusateur désigne le Cartographe');
     const a = /** @type {{ type?: unknown, founder?: unknown }} */ (action ?? {});
     if (a.type !== 'accuse') throw new Error('Action inconnue');
-    const index = Number(a.founder) - 1;
-    if (!Number.isInteger(index) || index < 0 || index >= state.founders.length) {
+    const number = a.founder;
+    if (
+      typeof number !== 'number' ||
+      !Number.isInteger(number) ||
+      number < 1 ||
+      number > state.founders.length
+    ) {
       throw new Error('Fondateur invalide');
     }
-    return index === state.target
+    return number === state.target + 1
       ? { result: 'solved', state: { ...state, solved: true } }
       : { result: 'error', state };
   },

@@ -1,6 +1,9 @@
 // @ts-check
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRng } from '../kit/rng.js';
+import config from './config.json';
+import { render as renderPhone } from './phone.js';
+import { render as renderScreen } from './screen.js';
 import pharmacy, { DRUGS_ZH, debug } from './server.js';
 
 /** @typedef {import('@unlockers/shared/types.js').Slot} Slot */
@@ -10,15 +13,36 @@ import pharmacy, { DRUGS_ZH, debug } from './server.js';
 const SLOTS = ['P1', 'P2', 'P3', 'P4'];
 const PIECES = ['letter', 'lexicon', 'loupe', 'dosage'];
 
-/** @param {Bottle} bottle */
+/** @param {Pick<Bottle, 'engravings'>} bottle */
 const hasCompass = (bottle) => bottle.engravings.some(({ type }) => type === 'compass');
 
 /** @param {string} text */
 const normalize = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toUpperCase();
 
 describe('La pharmacie v3', () => {
-  for (const n of [3, 4]) {
+  it('peut commencer à deux, avec une contribution nécessaire de chaque place', () => {
+    expect(config.minPlayers).toBe(2);
+    const slots = SLOTS.slice(0, 2);
+    const state = pharmacy.setup({ slots, rng: createRng(7) });
+    const views = slots.map((slot) => pharmacy.viewFor(state, slot, slots));
+
+    expect(views[0]).toMatchObject({
+      canAct: true,
+      pieces: [{ type: 'letter' }, { type: 'loupe' }],
+    });
+    expect(views[1]).toMatchObject({
+      canAct: false,
+      pieces: [{ type: 'lexicon' }, { type: 'dosage', chart: null }],
+    });
+    expect(pharmacy.screenView(state)).toHaveProperty('chart', state.chart);
+    const [[preparer, action]] = debug.solve(state, slots);
+    expect(preparer).toBe('P1');
+    expect(pharmacy.handleAction(state, preparer, action, slots).result).toBe('solved');
+  });
+
+  for (const n of [2, 3, 4]) {
     const slots = SLOTS.slice(0, n);
+    const preparer = n === 2 ? 'P1' : 'P3';
 
     it(`génère et résout 300 parties à ${n} joueurs`, () => {
       for (let seed = 0; seed < 300; seed += 1) {
@@ -31,8 +55,10 @@ describe('La pharmacie v3', () => {
         const screen = /** @type {import('./screen.js').ScreenView} */ (pharmacy.screenView(state));
         const letter = views[0].pieces.find((piece) => piece.type === 'letter');
         const lexicon = views[1].pieces.find((piece) => piece.type === 'lexicon');
-        const loupe = views[2].pieces.find((piece) => piece.type === 'loupe');
-        const posology = views[n === 3 ? 0 : 3].pieces.find((piece) => piece.type === 'dosage');
+        const loupe = views[slots.indexOf(preparer)].pieces.find((piece) => piece.type === 'loupe');
+        const posology = views
+          .flatMap(({ pieces }) => pieces)
+          .find((piece) => piece.type === 'dosage');
 
         const name = normalize(drug);
         const marked = letter.segments
@@ -94,13 +120,13 @@ describe('La pharmacie v3', () => {
         expect(views.flatMap(({ pieces }) => pieces.map(({ type }) => type)).sort()).toEqual(
           [...PIECES].sort(),
         );
-        expect(views.map(({ canAct }) => canAct)).toEqual(slots.map((slot) => slot === 'P3'));
-        expect(views.map(({ controller }) => controller)).toEqual(slots.map(() => 'P3'));
+        expect(views.map(({ canAct }) => canAct)).toEqual(slots.map((slot) => slot === preparer));
+        expect(views.map(({ controller }) => controller)).toEqual(slots.map(() => preparer));
         for (const view of views) {
           expect(
             view.pieces.some(({ type }) => type === 'letter') &&
               view.pieces.some(({ type }) => type === 'loupe'),
-          ).toBe(false);
+          ).toBe(n === 2 && view.canAct);
         }
         expect(loupe.bottles).toEqual(
           bottles.map(({ color, engravings }, i) => ({ index: i + 1, color, engravings })),
@@ -110,12 +136,13 @@ describe('La pharmacie v3', () => {
         );
         expect(state.chartOnPhone).toBe(n === 4);
         expect(posology.chart).toEqual(n === 4 ? chart : null);
-        expect(screen.chart).toEqual(n === 3 ? chart : null);
+        expect(screen.chart).toEqual(n === 4 ? null : chart);
         expect(screen.administered).toBeNull();
         expect(JSON.stringify([...views, screen])).not.toContain('"solution"');
 
-        const [[preparer, action]] = debug.solve(state, slots);
-        expect(debug.solve(state, slots)).toEqual([['P3', { type: 'administer', ...solution }]]);
+        const actions = debug.solve(state, slots);
+        expect(actions).toEqual([[preparer, { type: 'administer', ...solution }]]);
+        const [[, action]] = actions;
         const out = pharmacy.handleAction(state, preparer, action, slots);
         expect(out.result).toBe('solved');
         expect(pharmacy.screenView(out.state)).toHaveProperty('administered', solution.bottle);
@@ -145,6 +172,30 @@ describe('La pharmacie v3', () => {
         }
       }
     });
+
+    it(`affiche une paire leurre avec une seule boussole sur 300 graines à ${n} joueurs`, () => {
+      for (let seed = 0; seed < 300; seed += 1) {
+        const state = pharmacy.setup({ slots, rng: createRng(seed) });
+        const screen = /** @type {import('./screen.js').ScreenView} */ (pharmacy.screenView(state));
+        const view = /** @type {import('./phone.js').PhoneView} */ (
+          pharmacy.viewFor(state, preparer, slots)
+        );
+        const loupe = view.pieces.find((piece) => piece.type === 'loupe');
+        const target = screen.bottles[state.solution.bottle - 1].zh;
+        const hasDecoyPair = screen.bottles.some(({ zh }) => {
+          if (zh === target) return false;
+          const pair = screen.bottles.filter((bottle) => bottle.zh === zh);
+          return (
+            pair.length === 2 &&
+            pair.filter(({ index }) => hasCompass(loupe.bottles[index - 1])).length === 1
+          );
+        });
+
+        expect(hasDecoyPair, `Paire leurre absente pour la graine ${seed}`).toBe(true);
+      }
+    });
+
+    if (n === 2) continue;
 
     it(`redistribue depuis ${n} joueurs en gardant la courbe à son emplacement`, () => {
       const state = pharmacy.setup({ slots, rng: createRng(7) });
@@ -190,4 +241,219 @@ describe('La pharmacie v3', () => {
       `Médicament : ${normalize(state.drug)} (${DRUGS_ZH[state.drug]})`,
     );
   });
+});
+
+/** DOM minimal pour exécuter le rendu téléphone dans Vitest, sans navigateur. */
+class TestNode {
+  constructor(tag = '', value = '') {
+    this.tag = tag;
+    this.value = value;
+    this.className = '';
+    this.attrs = new Map();
+    /** @type {TestNode[]} */
+    this.children = [];
+  }
+
+  /** @param {...TestNode} children */
+  append(...children) {
+    this.children.push(...children);
+  }
+
+  /** @param {...TestNode} children */
+  replaceChildren(...children) {
+    this.children = children;
+  }
+
+  setAttribute(name, value) {
+    this.attrs.set(name, value);
+  }
+
+  addEventListener() {}
+
+  /** @returns {string} */
+  get textContent() {
+    return this.value + this.children.map((child) => child.textContent).join('');
+  }
+
+  set textContent(value) {
+    this.value = value;
+    this.children = [];
+  }
+
+  /** @returns {TestNode[]} */
+  get descendants() {
+    return this.children.flatMap((child) => [child, ...child.descendants]);
+  }
+}
+
+/** @param {import('./phone.js').PhoneView} view */
+function renderTestPhone(view) {
+  vi.stubGlobal('Node', TestNode);
+  vi.stubGlobal('document', {
+    createElement: (tag) => new TestNode(tag),
+    createElementNS: (_namespace, tag) => new TestNode(tag),
+    createTextNode: (value) => new TestNode('', value),
+    getElementById: () => null,
+    head: new TestNode('head'),
+  });
+  try {
+    const container = new TestNode();
+    renderPhone(/** @type {HTMLElement} */ (/** @type {unknown} */ (container)), view, vi.fn());
+    return container;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+/** @param {import('./screen.js').ScreenView} view */
+function renderTestScreen(view) {
+  const layer = { add: vi.fn() };
+  const graphics = Object.fromEntries(
+    [
+      'fillStyle',
+      'fillRoundedRect',
+      'fillRect',
+      'lineStyle',
+      'strokeRect',
+      'strokeRoundedRect',
+      'lineBetween',
+      'strokePoints',
+      'fillCircle',
+    ].map((method) => [method, vi.fn().mockReturnThis()]),
+  );
+  const addText = vi.fn((_x, _y, value, { fontSize }) => ({
+    width: value.length * Number.parseInt(fontSize, 10) * 0.6,
+    setOrigin: vi.fn().mockReturnThis(),
+    setScale: vi.fn(),
+  }));
+  const scene = {
+    textures: { exists: () => false },
+    load: { image: vi.fn(), once: vi.fn(), isLoading: () => true },
+    add: { container: () => layer, graphics: () => graphics, text: addText },
+  };
+
+  renderScreen(scene, view);
+  return addText;
+}
+
+describe('Rendu de la pharmacie', () => {
+  it('conserve le texte intégral de la lettre et accentue chaque lettre du médicament', () => {
+    const state = pharmacy.setup({ slots: SLOTS, rng: createRng(7) });
+    const view = /** @type {import('./phone.js').PhoneView} */ (
+      pharmacy.viewFor(state, 'P1', SLOTS)
+    );
+    const container = renderTestPhone(view);
+    const letter = container.descendants.find((node) => node.className === 'ph-letter');
+    const highlighted = letter.descendants.filter((node) => node.className === 'ph-ink');
+
+    expect(letter.textContent).toBe(state.letter.map(({ text }) => text).join(''));
+    expect(normalize(highlighted.map((node) => node.textContent).join(''))).toBe(
+      normalize(state.drug),
+    );
+    const rgb = (style) =>
+      style
+        .match(/(?:^|;)color:#([\da-f]{2})([\da-f]{2})([\da-f]{2})/i)
+        .slice(1)
+        .map((channel) => Number.parseInt(channel, 16));
+    const paperInk = rgb(letter.attrs.get('style'));
+    for (const node of highlighted) {
+      expect(node.tag).toBe('strong');
+      const style = node.attrs.get('style');
+      expect(style).toMatch(/font-weight:(?:[89]00)/);
+      expect(rgb(style).every((channel, i) => channel + 30 < paperInk[i])).toBe(true);
+    }
+  });
+
+  it('protège les valeurs de température du tracé avec des cartouches opaques', () => {
+    const state = pharmacy.setup({ slots: SLOTS.slice(0, 2), rng: createRng(15) });
+    const view = /** @type {import('./screen.js').ScreenView} */ (pharmacy.screenView(state));
+    expect(view.chart.slice(2, 4).map(({ temperature }) => temperature)).toEqual([40.8, 37.8]);
+
+    const addText = renderTestScreen(view);
+    const labels = addText.mock.calls.filter(([, , value]) => /^\d{2},\d$/.test(value));
+    expect(labels.map(([, , value]) => value)).toEqual(
+      view.chart.map(({ temperature }) => temperature.toFixed(1).replace('.', ',')),
+    );
+    for (const [, , , style] of labels) {
+      expect(style).toHaveProperty('backgroundColor', expect.stringMatching(/^#[\da-f]{6}$/i));
+    }
+  });
+
+  it.each([
+    [2, ['Lettre, loupe et administration', 'Pharmacopée et posologie'], 'à droite de l’armoire'],
+    [3, ['Lettre et posologie', 'Pharmacopée', 'Loupe et administration'], 'à droite de l’armoire'],
+    [4, ['Lettre', 'Pharmacopée', 'Loupe et administration', 'Posologie'], 'sous ta table'],
+  ])('affiche les consignes de chaque rôle avant les pièces à %i joueurs', (n, roles, location) => {
+    const slots = SLOTS.slice(0, n);
+    const state = pharmacy.setup({ slots, rng: createRng(7) });
+    const cards = slots.map((slot) => {
+      const view = /** @type {import('./phone.js').PhoneView} */ (
+        pharmacy.viewFor(state, slot, slots)
+      );
+      const [card] = renderTestPhone(view).children;
+      const steps = card.children.find((node) => node.tag === 'ol');
+      expect(card.className).toBe('role-card');
+      expect(card.children.some((node) => node.className === 'role-goal')).toBe(true);
+      expect(card.children.some((node) => node.className === 'role-talk')).toBe(true);
+      expect(steps.children.length).toBeGreaterThanOrEqual(2);
+      expect(steps.children.length).toBeLessThanOrEqual(4);
+      return card;
+    });
+    expect(
+      cards.map(
+        (card) => card.descendants.find((node) => node.className === 'role-name').textContent,
+      ),
+    ).toEqual(roles);
+    expect(cards[0].textContent).toContain(
+      'Certaines lettres sont plus appuyées : lis-les dans l’ordre.',
+    );
+    expect(
+      cards[roles.findIndex((role) => role.toLowerCase().includes('posologie'))].textContent,
+    ).toContain(location);
+  });
+
+  it.each([2, 3, 4])(
+    'place l’objectif au-dessus des autres textes de l’écran à %i joueurs',
+    (n) => {
+      const slots = SLOTS.slice(0, n);
+      const state = pharmacy.setup({ slots, rng: createRng(7) });
+      const view = /** @type {import('./screen.js').ScreenView} */ (pharmacy.screenView(state));
+      const addText = renderTestScreen(view);
+
+      const [, objectiveY, objective, style] = addText.mock.calls[0];
+      expect(objective).toBe('Administrez le bon remède, dans un flacon sain, à la bonne dose.');
+      expect(Number.parseInt(style.fontSize, 10)).toBeGreaterThanOrEqual(18);
+      // Sous le bandeau du HUD de l'écran commun (titre, lieu et chrono).
+      expect(objectiveY).toBeGreaterThanOrEqual(80);
+      expect(style).not.toHaveProperty('wordWrap');
+
+      const boxes = addText.mock.calls.map(([x, y, , { fontSize }], i) => {
+        const { width, setScale } = addText.mock.results[i].value;
+        const scale = setScale.mock.calls[0]?.[0] ?? 1;
+        const halfWidth = (width * scale) / 2;
+        const halfHeight = (Number.parseInt(fontSize, 10) * scale) / 2;
+        return {
+          left: x - halfWidth,
+          right: x + halfWidth,
+          top: y - halfHeight,
+          bottom: y + halfHeight,
+        };
+      });
+      for (const [i, box] of boxes.entries()) {
+        expect(box.left).toBeGreaterThan(0);
+        expect(box.right).toBeLessThan(960);
+        expect(box.top).toBeGreaterThan(0);
+        expect(box.bottom).toBeLessThan(540);
+        if (i > 0) expect(box.top).toBeGreaterThan(boxes[0].bottom);
+        for (const other of boxes.slice(0, i)) {
+          expect(
+            box.right <= other.left ||
+              other.right <= box.left ||
+              box.bottom <= other.top ||
+              other.bottom <= box.top,
+          ).toBe(true);
+        }
+      }
+    },
+  );
 });

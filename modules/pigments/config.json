@@ -1,7 +1,7 @@
 {
   "id": "pigments",
   "name": "Les pigments",
-  "minPlayers": 3,
+  "minPlayers": 2,
   "maxPlayers": 4,
   "isFinal": false,
   "epoch": "florence-1503"

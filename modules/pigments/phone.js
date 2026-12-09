@@ -1,8 +1,9 @@
 // @ts-check
 /**
- * Les pigments, version 3 (téléphone). Les pots gardent leurs nœuds pendant un maintien.
+ * Les pigments, version 3 (téléphone).
  */
 import { doc, h, mount } from '../kit/dom.js';
+import { roleCard } from '../kit/role.js';
 
 /**
  * @typedef {import('./server.js').PhoneView} PhoneView
@@ -12,8 +13,9 @@ import { doc, h, mount } from '../kit/dom.js';
  */
 
 const JAR_IMAGE = new URL('./assets/jar.webp', import.meta.url).href;
-const HOLD_DELAY = 220;
-const quantity = new Intl.NumberFormat('fr', { minimumFractionDigits: 1 });
+
+/** @param {number} amount */
+const parts = (amount) => `${amount} ${amount > 1 ? 'parts' : 'part'}`;
 
 /** @type {WeakMap<HTMLElement, ReturnType<typeof build>>} */
 const phones = new WeakMap();
@@ -28,7 +30,11 @@ function jarTile(jar, send) {
   const button = /** @type {HTMLButtonElement} */ (
     h(
       'button',
-      { type: 'button', class: 'pg-jar' },
+      {
+        type: 'button',
+        class: 'pg-jar',
+        onclick: () => send({ type: 'drop', pigment }),
+      },
       h('span', { class: 'pg-jar-label', lang: 'it' }, pigment),
       h('img', { src: JAR_IMAGE, alt: '', draggable: 'false' }),
       h('span', { class: 'pg-dot', style: `background-color:${color}`, 'aria-hidden': 'true' }),
@@ -36,92 +42,72 @@ function jarTile(jar, send) {
     )
   );
 
-  /** @type {{ id: number, events: AbortController, observer: MutationObserver, timer: number, pouring: boolean } | null} */
-  let press = null;
+  return { button, amount };
+}
 
-  /** @param {'tap' | 'cancel' | 'reset'} reason */
-  function release(reason) {
-    if (!press) return;
-    const { timer, events, observer, pouring } = press;
-    press = null;
-    clearTimeout(timer);
-    events.abort();
-    observer.disconnect();
-    button.classList.remove('pg-held');
-    if (reason === 'reset') return;
-    if (pouring) send({ type: 'pour', pigment, on: false });
-    else if (reason === 'tap') send({ type: 'drop', pigment });
-  }
-
-  button.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || press || button.disabled) return;
-    const id = event.pointerId;
-    const events = new AbortController();
-    const options = { capture: true, signal: events.signal };
-    const observer = new MutationObserver(() => {
-      // La coquille déplace le conteneur pendant un rendu. On vérifie après le déplacement.
-      if (!button.isConnected) release('cancel');
+/** @param {Piece[]} pieces */
+function apprenticeCard(pieces) {
+  const pour = 'Verse depuis tes pots quand le maître te le demande.';
+  if (pieces.some((piece) => piece.type === 'recipes')) {
+    return roleCard({
+      role: 'Lecteur du carnet',
+      goal: 'Retrouve la recette de la couleur annoncée.',
+      steps: [
+        'Repère la couleur dans ton carnet.',
+        'Lis les quantités et les couleurs à voix haute.',
+        pour,
+      ],
+      talk: 'Demande au maître le nom italien de la couleur.',
     });
-    const timer = window.setTimeout(() => {
-      if (!press) return;
-      press.pouring = true;
-      send({ type: 'pour', pigment, on: true });
-    }, HOLD_DELAY);
-    press = { id, events, observer, timer, pouring: false };
-    button.classList.add('pg-held');
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    /** @param {PointerEvent} pointer */
-    const isInside = ({ clientX, clientY }) => {
-      const rect = button.getBoundingClientRect();
-      return (
-        clientX >= rect.left && clientX < rect.right && clientY >= rect.top && clientY < rect.bottom
-      );
-    };
-
-    // Le relâchement est aussi écouté sur la fenêtre si la page a déplacé le pot entre-temps.
-    window.addEventListener(
-      'pointerup',
-      (pointer) => {
-        if (pointer.pointerId === id) release(isInside(pointer) ? 'tap' : 'cancel');
-      },
-      options,
-    );
-    window.addEventListener(
-      'pointercancel',
-      (pointer) => {
-        if (pointer.pointerId === id) release('cancel');
-      },
-      options,
-    );
-    window.addEventListener(
-      'pointermove',
-      (pointer) => {
-        if (pointer.pointerId === id && !isInside(pointer)) release('cancel');
-      },
-      options,
-    );
-    window.addEventListener('blur', () => release('cancel'), options);
-    window.addEventListener('pagehide', () => release('cancel'), options);
-    document.addEventListener(
-      'visibilitychange',
-      () => {
-        if (document.hidden) release('cancel');
-      },
-      options,
-    );
+  }
+  const lexicon = pieces.find((piece) => piece.type === 'lexicon');
+  if (lexicon) {
+    return roleCard({
+      role: lexicon.rule ? 'Traducteur et gardien du jaune' : 'Traducteur',
+      goal: lexicon.rule
+        ? 'Traduis la recette et aide le maître à choisir le bon jaune.'
+        : 'Traduis la recette pour que le maître sache quels pots utiliser.',
+      steps: [
+        'Traduis les nombres et les couleurs avec ton lexique, puis annonce-les au maître.',
+        ...(lexicon.rule
+          ? ['Si tu entends « giallo », vérifie la règle et annonce le nom du pot jaune.']
+          : []),
+        pour,
+      ],
+      talk: 'Demande au lecteur de te lire la recette.',
+    });
+  }
+  return roleCard({
+    role: 'Gardien du jaune',
+    goal: 'Guide le choix du jaune et verse le pigment de ton pot.',
+    steps: [
+      'Écoute la recette pour repérer « giallo » et « bianco ».',
+      'Si la recette demande du jaune, lis ta règle et annonce le nom du pot.',
+      pour,
+    ],
+    talk: 'Demande au lecteur si la recette contient « giallo » et « bianco ».',
   });
+}
 
-  button.addEventListener('pointerleave', (event) => {
-    if (press?.id === event.pointerId) release('cancel');
+/** @param {Piece[]} pieces */
+function playerCard(pieces) {
+  if (!pieces.some((piece) => piece.type === 'master')) return apprenticeCard(pieces);
+  const translates = pieces.some((piece) => piece.type === 'lexicon');
+  return roleCard({
+    role: translates ? 'Maître d’atelier, traducteur et gardien du jaune' : 'Maître d’atelier',
+    goal: 'Fais préparer la couleur de la fresque et applique-la.',
+    steps: [
+      'Annonce le nom de la couleur au lecteur.',
+      translates
+        ? 'Traduis la recette avec ton lexique et vérifie la règle si tu entends « giallo ».'
+        : 'Écoute la traduction et fais vérifier le choix du jaune si la recette en demande.',
+      'Dis à chacun quel pot verser et combien de parts, puis verse les tiennes si besoin.',
+      'Vérifie les parts dans le godet et applique.',
+    ],
+    talk: translates
+      ? 'Demande au lecteur de te lire la recette et dis-lui combien de parts verser.'
+      : 'Demande la recette au lecteur, les quantités au traducteur et le bon pot au gardien du jaune.',
   });
-  button.addEventListener('contextmenu', (event) => event.preventDefault());
-  button.addEventListener('click', (event) => {
-    // Le pointeur est déjà traité au relâchement. Ce clic sert au clavier et aux aides techniques.
-    if (event.detail === 0) send({ type: 'drop', pigment });
-  });
-
-  return { button, amount, release };
 }
 
 /** @param {Exclude<Piece, { type: 'master' }>} piece */
@@ -164,7 +150,7 @@ function masterPanel(send) {
   const name = h('strong', { lang: 'it' });
   const target = h('span', { class: 'pg-swatch', 'aria-hidden': 'true' });
   const mix = h('span', { class: 'pg-swatch', 'aria-hidden': 'true' });
-  const proximity = h('p', { class: 'pg-proximity', 'aria-live': 'polite' });
+  const teammates = h('ul');
   const empty = /** @type {HTMLButtonElement} */ (
     h(
       'button',
@@ -182,13 +168,13 @@ function masterPanel(send) {
   const root = h(
     'section',
     { class: 'ctrl pg-master' },
-    h('p', { class: 'who' }, 'Maître d’atelier'),
-    h('p', {}, 'Donnez au lecteur le nom de la couleur ', name, '.'),
+    h('p', {}, 'Couleur à annoncer : ', name),
     h('div', { class: 'pg-swatches' }, h('div', {}, target, 'Cible'), h('div', {}, mix, 'Godet')),
-    proximity,
+    h('p', { class: 'who' }, 'Pots de tes coéquipiers'),
+    teammates,
     h('div', { class: 'pg-actions' }, empty, apply),
   );
-  return { root, name, target, mix, proximity, empty, apply };
+  return { root, name, target, mix, teammates, empty, apply };
 }
 
 /**
@@ -205,28 +191,30 @@ function build(container, view, key, send) {
     ? masterPanel(dispatch)
     : null;
   const tiles = view.jars.map((jar) => jarTile(jar, dispatch));
+  const feedback = h('p', { class: 'pg-proximity', 'aria-live': 'polite' });
+  const contents = h('ul');
+  const emptyBowl = h('p', {}, 'Godet vide');
   const root = h(
     'div',
     { class: 'pg-module' },
+    playerCard(view.pieces),
     master?.root,
     h(
       'section',
       { class: 'ctrl' },
-      h('p', { class: 'who' }, 'Vos pots'),
-      h(
-        'p',
-        { class: 'note' },
-        'Maintenez pour verser. Touchez brièvement pour ajouter une goutte.',
-      ),
+      h('p', { class: 'who' }, 'Tes pots'),
+      h('p', { class: 'note' }, 'Un appui verse 1 part.'),
       h(
         'div',
         { class: 'pg-jars' },
         tiles.map(({ button }) => button),
       ),
     ),
+    feedback,
     papers,
+    h('section', { class: 'ctrl' }, h('p', { class: 'who' }, 'Dans le godet'), emptyBowl, contents),
   );
-  const ui = { key, send, root, master, tiles };
+  const ui = { key, send, root, master, tiles, feedback, contents, emptyBowl };
   mount(container, root);
   return ui;
 }
@@ -245,31 +233,36 @@ export function render(container, view, send) {
   ]);
   let ui = phones.get(container);
   if (!ui || ui.key !== key || !container.contains(ui.root)) {
-    ui?.tiles.forEach(({ release }) => release('reset'));
     ui = build(container, view, key, send);
     phones.set(container, ui);
   }
   ui.send = send;
-  ui.tiles.forEach(({ button, amount, release }, index) => {
-    const value = view.jars[index].amount;
-    amount.textContent = `${quantity.format(value / 10)} ${value > 10 ? 'parts' : 'part'}`;
+  ui.tiles.forEach(({ button, amount }, index) => {
+    amount.textContent = parts(view.jars[index].amount);
     button.disabled = view.solved;
-    if (view.solved) release('reset');
   });
+  const status = view.solved ? 'La fresque est achevée.' : (view.feedback ?? '');
+  if (ui.feedback.textContent !== status) ui.feedback.textContent = status;
+  ui.emptyBowl.hidden = view.contents.length > 0;
+  ui.contents.hidden = view.contents.length === 0;
+  ui.contents.replaceChildren(
+    ...view.contents.map(({ pigment, amount }) =>
+      h('li', {}, h('span', { lang: 'it' }, pigment), ` : ${parts(amount)}`),
+    ),
+  );
 
   const piece = view.pieces.find((piece) => piece.type === 'master');
   if (ui.master && piece) {
-    const { name, target, mix, proximity, empty, apply } = ui.master;
+    const { name, target, mix, teammates, empty, apply } = ui.master;
     name.textContent = piece.name;
     target.style.backgroundColor = piece.target;
-    mix.style.backgroundColor = piece.mix ?? '';
-    mix.classList.toggle('pg-empty', piece.mix === null);
-    const status = view.solved
-      ? 'La fresque est achevée.'
-      : piece.mix
-        ? piece.proximity
-        : 'Godet vide';
-    if (proximity.textContent !== status) proximity.textContent = status;
+    mix.style.backgroundColor = view.mix ?? '';
+    mix.classList.toggle('pg-empty', view.mix === null);
+    teammates.replaceChildren(
+      ...piece.teammates.map(({ slot, pigments }) =>
+        h('li', {}, `${slot} : `, h('span', { lang: 'it' }, pigments.join(', '))),
+      ),
+    );
     empty.disabled = view.solved;
     apply.disabled = view.solved;
   }
