@@ -274,6 +274,8 @@ Outils : Drizzle ORM avec `better-sqlite3`, migrations générées par `drizzle-
 | Voir les infos des autres joueurs | `player:view` calculé par place et envoyé socket par socket ; `game:state` réservé à la room des écrans |
 | Lire la solution dans le code client | `modules/*/server.js` jamais embarqué côté client |
 | Lancer la partie depuis un téléphone | `game:start` et `game:restart` acceptés seulement depuis un socket qui a fait `screen:join` |
+| Un téléphone qui se déclare écran (ou l'inverse) | Un socket garde son premier rôle : `screen:join` depuis un téléphone et `player:join` depuis un écran → `INVALID_ACTION` |
+| Joueur « fantôme » après un changement de salle | Un socket qui rejoint une autre salle quitte l'ancienne : sa place y est libérée (lobby) ou mise en pause (partie) |
 | Agir hors de son tour / hors focus | Refus `NOT_FOCUSED`, `MODULE_LOCKED`, `FOCUS_COOLDOWN` dans `Game` |
 | Rejoindre une partie déjà lancée | Refus `GAME_STARTED` (sauf reconnexion avec son `playerId`) |
 | Gros payloads | `express.json({ limit: '16kb' })` |
@@ -324,6 +326,7 @@ Je préfère les écrire ici que les découvrir pendant la soutenance :
 - **Un redémarrage du serveur coupe les parties en cours.** L'état vit en mémoire ; la base garde l'historique, mais je n'ai pas codé la reprise d'une partie depuis SQLite. Pour une partie de 5 minutes, c'était un compromis acceptable.
 - **Sur l'offre gratuite de Render, le disque est remis à zéro à chaque déploiement**, donc l'historique SQLite aussi. Pour garder les statistiques, il faudrait un disque persistant ou une base hébergée.
 - **Un seul processus Node.** Ça suffit largement pour une démo, mais pour passer à l'échelle il faudrait l'adaptateur Redis de Socket.IO et déplacer l'état des parties hors de la mémoire.
+- **N'importe quel client qui connaît le code peut faire `screen:join`** (et donc lancer la partie). Un téléphone ne peut plus changer de rôle, mais pour vraiment réserver l'écran il faudrait une clé d'écran donnée par `POST /api/games`, ce qui touche aussi le code de l'écran (à voir avec Sara).
 - Le serveur Render gratuit **s'endort après un moment sans visite** : il faut ouvrir le site une minute avant la démo pour le réveiller.
 
 Pour le semestre 2 et l'application Android, le serveur est déjà prêt : tout passe par l'API REST et Socket.IO (qui a des clients natifs), il n'y a aucun rendu côté serveur. L'appli n'aura qu'à parler le même contrat que la page `/play`.

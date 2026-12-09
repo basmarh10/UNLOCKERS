@@ -8,7 +8,7 @@ Un seul service Node (`npm start`) qui sert tout sur la même adresse :
 
 | URL | Contenu |
 |---|---|
-| `/` | Écran commun (build de `screen/`, `screen/dist`). En attendant : l'écran de test 1941 d'Alan (`phone/dist/dev.html`) |
+| `/` | Écran commun (build de `screen/`, `screen/dist`) |
 | `/play?code=XXXX` | Page téléphone (build de `phone/`, `phone/dist`) |
 | `/api/*` | API REST |
 | `/socket.io` | Temps réel |
@@ -29,7 +29,12 @@ Tant qu'un front n'est pas buildé, le serveur démarre quand même et sert le c
 
 Ensuite, chaque push sur la branche déployée redéploie automatiquement (`autoDeploy`).
 
-> **Branche déployée : `backend`** tant que la PR S4 n'est pas fusionnée dans `main`. Après la fusion, remettre `branch: main` dans `render.yaml`.
+> **Branche déployée : `backend`** tant que la PR n°3 (S3 + S4) n'est pas fusionnée dans `main`. Après la fusion :
+> 1. remettre `branch: main` dans `render.yaml` (par une petite PR vers `main`) ;
+> 2. sur Render, vérifier dans *Settings → Build & Deploy → Branch* du service `unlockers` (et dans le Blueprint) que c'est bien `main` qui est suivie : si le Blueprint a été créé depuis `backend`, il lit encore le `render.yaml` de `backend` ;
+> 3. contrôler `/api/health` après le redéploiement.
+>
+> Attention : tant que c'est `backend` qui est déployée, **chaque push sur `backend` redéploie la version en ligne** et coupe les parties en cours.
 
 ## Configuration (`render.yaml`)
 
@@ -45,9 +50,18 @@ Variables facultatives (onglet *Environment* de Render) : `PUBLIC_URL` (si on br
 
 ## Limites de l'offre gratuite (à connaître pour la démo)
 
-- **Mise en veille après 15 min sans visite** : le premier chargement prend ~30-60 s. **Ouvrir l'écran 5 minutes avant la démo**, puis le laisser ouvert.
+- **Mise en veille après 15 min sans visite** : le premier chargement prend ~30-60 s (mesuré le 08/12 : 37 s pour la première réponse de `/api/health`). Voir la procédure ci-dessous.
 - **Disque non persistant** : la base SQLite repart de zéro à chaque déploiement ou redémarrage. Les parties en cours sont perdues si le service redémarre. Pour garder l'historique (statistiques du rapport), exporter `game_events` avant un redéploiement, ou passer sur un disque persistant (offre payante).
 - **Une seule instance** : obligatoire de toute façon, l'état des parties vit en mémoire.
+
+## 5 minutes avant la démo
+
+1. **Réveiller le serveur** : ouvrir `https://unlockers.onrender.com/api/health` et attendre `{"status":"ok",…}`. La première réponse peut mettre jusqu'à une minute : c'est normal, ne pas recharger en boucle.
+2. **Ouvrir l'écran commun** sur le PC du projecteur : `https://unlockers.onrender.com/`, plein écran (F11). Vérifier que le lobby affiche le QR, l'adresse et le code, et que le son est activé (bouton « SON »).
+3. **Test express avec un téléphone** : scanner le QR, entrer un pseudo, vérifier que P1 apparaît dans le lobby. Fermer l'onglet du téléphone : en lobby, la place se libère toute seule.
+4. **Ne plus rien pousser** sur la branche déployée à partir d'une heure avant la démo : un push relance un build (1 à 3 min) et coupe les parties en cours.
+5. **Garder l'onglet de l'écran ouvert** jusqu'à la démo. Si on a dû le fermer plus de 10 minutes, refaire l'étape 1 avant de rouvrir l'écran.
+6. Téléphones des joueurs : Wi-Fi ou 4G, luminosité au maximum, mise en veille automatique désactivée si possible (une veille déclenche la pause de 60 s).
 
 ## Plan B
 

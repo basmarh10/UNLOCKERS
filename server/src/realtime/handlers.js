@@ -52,9 +52,14 @@ const screenRoom = (/** @type {string} */ code) => `${code}:screen`;
  * @param {readonly import('../game/moduleLoader.js').ModuleEntry[]} deps.registry
  * @param {import('../game/Game.js').GameRules} deps.rules
  * @param {number} deps.tickMs
+ * @param {number} deps.roomIdleMs délai sans aucune connexion avant de supprimer une salle
+ * @param {number} deps.roomSweepMs intervalle entre deux vérifications des salles vides
  * @returns {{ dispose: () => void }}
  */
-export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) {
+export function registerHandlers(
+  io,
+  { rooms, store, registry, rules, tickMs, roomIdleMs, roomSweepMs },
+) {
   /** Chronos en cours : code de salle → intervalle. */
   const timers = new Map();
   /** Attentes de reconnexion : `<code>:<slot>` → minuteur de 60 s. */
@@ -80,6 +85,9 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
   /**
    * Un autre socket est-il encore connecté pour ce joueur ? (Le téléphone s'est reconnecté
    * sur un nouveau socket avant que le serveur ne remarque la coupure de l'ancien.)
+   * Sur mobile, c'est le cas le plus fréquent : quand le réseau coupe sans prévenir, le
+   * serveur ne s'en aperçoit qu'au ping raté (jusqu'à ~45 s avec les réglages par défaut de
+   * Socket.IO), souvent bien après le retour du téléphone.
    * @param {string} code
    * @param {string} playerId
    * @param {string} exceptSocketId
@@ -137,7 +145,16 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     store.logEvent(room, GAME_EVENT.OVER, room.game.over);
   };
 
-  /** Démarre le chrono de la salle : game:tick chaque seconde, game:over à 0. */
+  /**
+   * Démarre le chrono de la salle : game:tick chaque seconde, game:over à 0.
+   *
+   * Un `setInterval` par salle, mais c'est `Game.tick()` qui décide de tout ; ici je ne fais
+   * que diffuser. J'arrête d'abord l'ancien chrono : sans ça, « Rejouer » empilerait deux
+   * intervalles et le temps filerait deux fois plus vite.
+   * Pendant une pause, je laisse l'intervalle tourner à vide plutôt que de l'arrêter : c'est
+   * plus simple que de le relancer au bon moment, et on ne risque pas d'en oublier un.
+   * `tickMs` n'est différent de 1000 que dans les tests (partie de 5 min jouée en quelques ms).
+   */
   const startTimer = (/** @type {Room} */ room) => {
     stopTimer(room.code);
     const timer = setInterval(() => {
@@ -247,6 +264,63 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     );
   };
 
+  /**
+   * Le joueur `playerId` n'a plus de connexion dans la salle `code` : son socket s'est fermé,
+   * ou il est parti rejoindre une autre salle avec le même socket. Dans les deux cas, c'est
+   * une déconnexion : place libérée en lobby, pause de 60 s en partie.
+   * @param {string} code
+   * @param {string} playerId
+   * @param {string} socketId socket qui s'en va (ignoré par `hasOtherSocket`)
+   */
+  const releasePlayer = (code, playerId, socketId) => {
+    const room = rooms.get(code);
+    if (!room) return;
+    // Déjà revenu sur un autre socket : l'ancien qui se ferme ne compte pas
+    if (hasOtherSocket(room.code, playerId, socketId)) return;
+    const player = room.disconnect(playerId);
+    if (!player) return;
+    store.savePlayer(room, player);
+    store.logEvent(room, GAME_EVENT.PLAYER_DISCONNECTED, { slot: player.slot });
+    broadcastLobby(room);
+    // En partie : pause et attente de 60 s ; l'écran affiche « P2 déconnecté… »
+    if (room.status === GAME_STATUS.PLAYING) pauseForPlayer(room, player);
+    if (room.game) broadcastGame(room);
+  };
+
+  /** Salles sans aucun socket : code → depuis quand (ms). */
+  const emptySince = new Map();
+
+  /**
+   * Supprime les salles où plus personne n'est connecté depuis `roomIdleMs`.
+   *
+   * Revue du 08/12 : chaque chargement de l'écran crée une salle (POST /api/games) et rien ne
+   * les supprimait, donc la mémoire grossissait jusqu'au redémarrage. Je me base sur les
+   * sockets présents dans la room Socket.IO plutôt que sur le statut : une salle « playing »
+   * sans personne a de toute façon fini en défaite au bout des 60 s de grâce.
+   * Le compteur ne démarre qu'au premier passage où la salle est vide, donc une salle tout
+   * juste créée (l'écran n'a pas encore fait screen:join) a au moins `roomIdleMs` devant elle.
+   * La base garde l'historique : seule la copie en mémoire disparaît, et un téléphone qui
+   * revient ensuite reçoit GAME_NOT_FOUND.
+   */
+  const sweepRooms = () => {
+    const now = Date.now();
+    for (const room of [...rooms.rooms.values()]) {
+      if ((io.sockets.adapter.rooms.get(room.code)?.size ?? 0) > 0) {
+        emptySince.delete(room.code);
+        continue;
+      }
+      const since = emptySince.get(room.code) ?? now;
+      emptySince.set(room.code, since);
+      if (now - since < roomIdleMs) continue;
+      stopTimer(room.code);
+      clearRoomGrace(room.code);
+      emptySince.delete(room.code);
+      rooms.delete(room.code);
+    }
+  };
+  const sweeper = setInterval(sweepRooms, roomSweepMs);
+  sweeper.unref?.(); // ne doit pas empêcher Node de s'arrêter
+
   io.on('connection', (socket) => {
     const data = /** @type {SocketData} */ (socket.data);
     const fail = (/** @type {import('@unlockers/shared/types.js').ErrorCode} */ code) =>
@@ -263,9 +337,20 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
     socket.on(EVENTS.SCREEN_JOIN, (payload) => {
       const parsed = screenJoinSchema.safeParse(payload);
       if (!parsed.success) return fail(ERROR_CODES.INVALID_PAYLOAD);
+      // Un socket garde le rôle qu'il a pris en premier. Revue du 08/12 : sans ce refus, un
+      // téléphone pouvait se déclarer écran, lancer la partie et lire game:state (les vues
+      // écran de tous les modules). Attention : ça n'empêche pas un client neuf de faire
+      // screen:join avec le code ; pour ça il faudrait une clé d'écran (à voir avec Sara).
+      if (data.role === 'phone') return fail(ERROR_CODES.INVALID_ACTION);
       const room = rooms.get(parsed.data.code);
       if (!room) return fail(ERROR_CODES.GAME_NOT_FOUND);
 
+      // Écran qui passe à une autre salle : il ne doit plus recevoir les messages de l'ancienne
+      // (socket.leave ne prend qu'une room à la fois, contrairement à socket.join)
+      if (data.code && data.code !== room.code) {
+        socket.leave(data.code);
+        socket.leave(screenRoom(data.code));
+      }
       data.role = 'screen';
       data.code = room.code;
       socket.join([room.code, screenRoom(room.code)]);
@@ -274,9 +359,18 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       if (room.game) socket.emit(EVENTS.GAME_STATE, room.game.gameState());
     });
 
+    // Sert à la fois à rejoindre et à revenir : c'est le playerId qui fait la différence,
+    // jamais le pseudo (deux joueurs peuvent s'appeler pareil).
+    // Attention à l'ordre : je remplis `data` et je rejoins la room AVANT de diffuser, sinon
+    // le téléphone qui revient raterait son propre lobby:update.
+    // Cas vu en partie test (coupure de ~10 s) : socket.io-client renvoie les actions tapées
+    // pendant la coupure AVANT ce player:join. Elles arrivent sur un socket que je ne connais
+    // pas encore et reçoivent INVALID_ACTION. C'est normal ici ; c'est au téléphone de ne pas
+    // prendre cette erreur pour un échec de reconnexion (server/tests/reconnect10s.socket.test.js).
     socket.on(EVENTS.PLAYER_JOIN, (payload) => {
       const parsed = playerJoinSchema.safeParse(payload);
       if (!parsed.success) return fail(ERROR_CODES.INVALID_PAYLOAD);
+      if (data.role === 'screen') return fail(ERROR_CODES.INVALID_ACTION);
       const room = rooms.get(parsed.data.code);
       if (!room) return fail(ERROR_CODES.GAME_NOT_FOUND);
 
@@ -287,9 +381,21 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       if (!result.ok) return fail(result.code);
 
       const { player } = result;
+      // Même socket, autre salle (ex. le joueur tape un nouveau code sans recharger la page).
+      // Revue du 08/12 : avant, il restait « connecté » dans l'ancienne salle (joueur fantôme qui
+      // comptait pour « Lancer ») et recevait encore ses messages. Je ne libère l'ancienne place
+      // qu'ici, APRÈS l'accord de la nouvelle salle : si elle refuse, le joueur garde sa place.
+      const previous =
+        data.role === 'phone' && data.code && data.playerId && data.code !== room.code
+          ? { code: data.code, playerId: data.playerId }
+          : null;
       data.role = 'phone';
       data.code = room.code;
       data.playerId = player.playerId;
+      if (previous) {
+        socket.leave(previous.code);
+        releasePlayer(previous.code, previous.playerId, socket.id);
+      }
       socket.join(room.code);
       store.savePlayer(room, player);
       store.logEvent(
@@ -387,26 +493,19 @@ export function registerHandlers(io, { rooms, store, registry, rules, tickMs }) 
       else broadcastGame(room);
     });
 
+    // En lobby, `room.disconnect` libère la place tout de suite (pas de pause avant le
+    // lancement) : un joueur qui coupe pendant le lobby revient comme un nouveau joueur, et
+    // peut-être sur une autre place. En partie, il garde sa place et j'arme le minuteur de 60 s.
     socket.on('disconnect', () => {
       if (data.role !== 'phone' || !data.code || !data.playerId) return;
-      const room = rooms.get(data.code);
-      if (!room) return;
-      // Déjà revenu sur un autre socket : l'ancien qui se ferme ne compte pas
-      if (hasOtherSocket(room.code, data.playerId, socket.id)) return;
-      const player = room.disconnect(data.playerId);
-      if (!player) return;
-      store.savePlayer(room, player);
-      store.logEvent(room, GAME_EVENT.PLAYER_DISCONNECTED, { slot: player.slot });
-      broadcastLobby(room);
-      // En partie : pause et attente de 60 s ; l'écran affiche « P2 déconnecté… »
-      if (room.status === GAME_STATUS.PLAYING) pauseForPlayer(room, player);
-      if (room.game) broadcastGame(room);
+      releasePlayer(data.code, data.playerId, socket.id);
     });
   });
 
   return {
     /** Arrête tous les chronos (fermeture du serveur, fin des tests). */
     dispose() {
+      clearInterval(sweeper);
       for (const code of [...timers.keys()]) stopTimer(code);
       for (const timer of graceTimers.values()) clearTimeout(timer);
       graceTimers.clear();
