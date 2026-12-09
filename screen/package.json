@@ -10,6 +10,9 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/limelight": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1",
     "@unlockers/shared": "*",
     "phaser": "^3.90.0",
     "socket.io-client": "^4.8.4"
