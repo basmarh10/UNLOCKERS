@@ -32,7 +32,7 @@ Toujours dans cet ordre, en reprenant les blocs mot pour mot :
 4. **Contraintes** : décor = format 16:9 avec la zone de jeu laissée vide ; objet = fond transparent, objet unique centré, pas d'ombre portée sur le fond ; jamais de texte latin ni de logo.
 5. **Référence** : on joint l'image de référence de l'époque (`-i` avec Codex) pour garder le même rendu et la même lumière.
 
-## Méthode (reprise des skills d'assets pour Claude Code)
+## Méthode
 
 Méthode reprise des skills « creating-sprites » (RiccardoGrin) et « godot-asset-generator » (jwynia), lus mais pas installés :
 
