@@ -1,3 +1,4 @@
+// API REST : création de partie, état, QR code et santé, testés avec supertest sans ouvrir de port.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { isValidRoomCode } from '@unlockers/shared';

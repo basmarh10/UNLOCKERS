@@ -75,6 +75,12 @@ export function validateRegistry(entries) {
  * Choisit les modules d'une partie : `count` modules normaux tirés au hasard parmi ceux
  * compatibles avec le nombre de joueurs, puis le module final (toujours en dernier).
  * S'il y a moins de modules disponibles que prévu (début du projet), on prend ce qu'il y a.
+ *
+ * Je filtre par nombre de joueurs AVANT de tirer : un module à 3 joueurs minimum ne doit
+ * jamais sortir dans une partie à 2. Attention : les tirages dépendent de l'ordre et du
+ * nombre de modules de `modules/index.js` (et, s'il y a plusieurs modules finals, le choix du
+ * final consomme aussi des tirages). Une graine ne redonne donc la même partie qu'avec le
+ * même registre de modules.
  * @param {readonly ModuleEntry[]} entries
  * @param {{ playerCount: number, rng: import('@unlockers/shared/types.js').Rng, count: number }} options
  * @returns {ModuleEntry[]}

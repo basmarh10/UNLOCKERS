@@ -22,6 +22,33 @@ const COLORS = Object.freeze({
 
 const WIDTH = 520;
 const HEIGHT = 260;
+const MARGIN = 20;
+
+/** Dimensions du papier, exportées pour le test de débordement. */
+export const PAPER = Object.freeze({ width: WIDTH, height: HEIGHT, margin: MARGIN });
+
+/** Tailles prévues (px) : `fitWidth` ne descend en dessous que si la ligne ne tient pas. */
+const FONT_SIZES = Object.freeze({ groups: 40, received: 36, decoded: 22 });
+
+/**
+ * Réduit la police d'un texte pour qu'il tienne dans `maxWidth`, en une seule fois et en
+ * proportion (la largeur d'une police à chasse fixe suit sa taille).
+ *
+ * Cas vu en partie test : les 4 groupes en 40px faisaient ~530px pour un papier de 520px,
+ * et ça dépassait sur la salle. Je repars toujours de la taille prévue, sinon un texte
+ * réduit une fois resterait petit pour toujours. Je n'ai pas mis de `wordWrap` sur les
+ * chiffres : couper un groupe de 4 en deux lignes le rendrait illisible pour l'opérateur.
+ * Attention : la largeur dépend de la police réellement chargée (Courier New n'existe pas
+ * partout), c'est pour ça que je mesure au lieu de compter les caractères.
+ * @param {any} text objet Phaser.GameObjects.Text
+ * @param {number} baseSize taille prévue, en px
+ * @param {number} maxWidth largeur disponible, en px
+ */
+function fitWidth(text, baseSize, maxWidth) {
+  text.setFontSize(baseSize);
+  if (text.width <= maxWidth) return;
+  text.setFontSize(Math.floor((baseSize * maxWidth) / text.width));
+}
 
 /**
  * Crée (une seule fois) les objets Phaser du module.
@@ -33,10 +60,17 @@ function ensureUi(scene) {
   const paper = scene.add.rectangle(0, 0, WIDTH, HEIGHT, COLORS.paper).setOrigin(0);
   const font = { fontFamily: 'Courier New, monospace', color: COLORS.ink };
   const title = scene.add.text(20, 16, 'TÉLÉGRAMME · SHANGHAI', { ...font, fontSize: '20px' });
-  const groups = scene.add.text(20, 70, '', { ...font, fontSize: '40px' });
-  const received = scene.add.text(20, 140, '', { ...font, fontSize: '36px' });
+  const groups = scene.add.text(MARGIN, 70, '', { ...font, fontSize: `${FONT_SIZES.groups}px` });
+  const received = scene.add.text(MARGIN, 140, '', {
+    ...font,
+    fontSize: `${FONT_SIZES.received}px`,
+  });
   const decoded = scene.add
-    .text(WIDTH - 20, HEIGHT - 20, '', { ...font, fontSize: '22px', color: COLORS.stamp })
+    .text(WIDTH - MARGIN, HEIGHT - MARGIN, '', {
+      ...font,
+      fontSize: `${FONT_SIZES.decoded}px`,
+      color: COLORS.stamp,
+    })
     .setOrigin(1, 1);
   container.add([paper, title, groups, received, decoded]);
   scene.telegramModule = { container, paper, groups, received, decoded };
@@ -50,10 +84,14 @@ function ensureUi(scene) {
  */
 export function render(scene, view) {
   const ui = ensureUi(scene);
+  const maxWidth = WIDTH - 2 * MARGIN;
   ui.groups.setText(view.groups.join('  '));
+  fitWidth(ui.groups, FONT_SIZES.groups, maxWidth);
   const slots = [0, 1, 2, 3].map((i) => view.received[i] ?? '_');
   ui.received.setText(`Reçu : ${slots.join(' ')}`);
+  fitWidth(ui.received, FONT_SIZES.received, maxWidth);
   ui.decoded.setText(view.solved && view.decoded ? `DÉCODÉ : « ${view.decoded} »` : '');
+  fitWidth(ui.decoded, FONT_SIZES.decoded, maxWidth);
 }
 
 /**

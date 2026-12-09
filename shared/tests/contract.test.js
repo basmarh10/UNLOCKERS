@@ -1,3 +1,5 @@
+// Contrat partagé v1 : vérifie que les noms d'événements, constantes et codes d'erreur restent
+// cohérents entre eux. Si ce test casse, c'est que quelqu'un a changé shared/ sans prévenir.
 import { describe, expect, it } from 'vitest';
 import {
   EVENTS,

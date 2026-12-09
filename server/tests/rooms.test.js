@@ -1,3 +1,5 @@
+// Salles en mémoire : codes de salle, places P1 à P4, reconnexion par playerId, déconnexion
+// en lobby ou en partie, données du lobby (sans Socket.IO : Room et RoomManager directement).
 import { describe, expect, it } from 'vitest';
 import {
   ERROR_CODES,
