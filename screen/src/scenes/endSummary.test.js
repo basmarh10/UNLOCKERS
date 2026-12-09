@@ -23,6 +23,8 @@ describe('endSummary', () => {
       reason: 'Le module final est désamorcé.',
       time: 'Temps : 3:07',
       errors: 'Erreurs : 1 / 3',
+      timeValue: '3:07',
+      errorsValue: '1 / 3',
     });
   });
 
@@ -34,6 +36,8 @@ describe('endSummary', () => {
     const summary = endSummary({ result: 'lost', reason, time: 300, errors: 3 });
     expect(summary).toMatchObject({ won: false, title: 'MISSION ÉCHOUÉE', reason: label });
     expect(summary.errors).toBe('Erreurs : 3');
+    expect(summary.errorsValue).toBe('3');
+    expect(summary.timeValue).toBe('5:00');
   });
 });
 
