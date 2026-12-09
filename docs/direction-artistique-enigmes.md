@@ -30,11 +30,11 @@ Toujours dans cet ordre, en reprenant les blocs mot pour mot :
 2. **Palette** de l'époque (tableau ci-dessus).
 3. **Sujet** : ce qu'on dessine.
 4. **Contraintes** : décor = format 16:9 avec la zone de jeu laissée vide ; objet = fond transparent, objet unique centré, pas d'ombre portée sur le fond ; jamais de texte latin ni de logo.
-5. **Référence** : on joint l'image de référence de l'époque (`-i` avec Codex) pour garder le même rendu et la même lumière.
+5. **Référence** : on joint l'image de référence de l'époque pour garder le même rendu et la même lumière.
 
 ## Méthode
 
-Méthode reprise des skills « creating-sprites » (RiccardoGrin) et « godot-asset-generator » (jwynia), lus mais pas installés :
+Méthode inspirée des guides « creating-sprites » (RiccardoGrin) et « godot-asset-generator » (jwynia) :
 
 - **Bloc de style commun** identique dans tous les prompts ; chaque asset n'ajoute que son sujet.
 - **Ligne de contraintes fixe** pour les objets : « Objet unique centré, sans cadre, sans ombre, sans texte, sans grille, fond transparent. »

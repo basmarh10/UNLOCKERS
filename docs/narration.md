@@ -2,9 +2,9 @@
 
 > Alan. Les textes font foi dans `phone/src/narration.js` ; ce document sert à générer la voix.
 
-## Comment générer la voix (voix IA)
+## Comment générer la voix
 
-1. Outil : ChatGPT (mode voix ou synthèse audio) ou ElevenLabs.
+1. Outil : un service de synthèse vocale, par exemple ElevenLabs.
 2. Voix : française, grave et calme, ton « briefing d'agence secrète », débit posé (environ 150 mots/min).
 3. Un fichier MP3 par texte, nommé exactement par sa clé (colonne « Fichier »).
 4. Déposer les fichiers dans `phone/public/audio/`. Rien d'autre à faire : le téléphone les joue à la place de la voix de synthèse.
