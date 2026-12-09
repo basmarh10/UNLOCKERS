@@ -22,6 +22,7 @@ export const GAME_SCENE_KEY = 'GameScene';
 const W = 960;
 const H = 540;
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
+const FONT_TYPE = "'Special Elite', 'Courier New', monospace";
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 
 /** Polices à charger avant de dessiner (voir origin/mobile:phone/src/dev-stage.js, mountStage). */
@@ -50,6 +51,16 @@ const PLACES = {
 /** Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran (voir dev-stage.js). */
 const OFFSETS = { telegram: { x: 220, y: 150 } };
 
+/** Rouge échec de la maquette noir et or (docs/maquettes/*.pdf) : chrono en alerte, ronds
+ * d'erreur, « SIGNAL PERDU ». */
+const COLOR_ALERT = '#ff3e5e';
+const COLOR_ALERT_HEX = 0xff3e5e;
+/** Couleurs des places (docs/modules/README.md, « Personnages et places » ; même table que
+ * EndScene.js/modules/vault/screen.js — dupliquée ici, GameScene.js n'importe pas ces fichiers). */
+const SLOT_COLORS = { P1: '#3EF0FF', P2: '#FFD23E', P3: '#FF3EA5', P4: '#3EFF8B' };
+/** Noms de code par place (docs/modules/README.md). */
+const AGENT_NAMES = { P1: 'Byte', P2: 'Crochet', P3: 'Mèche', P4: 'Vigie' };
+
 /** Nom et époque de chaque module, lus dans ses `config.json` (comme `phone/src/modules.js`). */
 /** @type {Record<string, { default: { id: string, name: string, epoch?: string } }>} */
 const configFiles = import.meta.glob('../../../modules/*/config.json', { eager: true });
@@ -76,6 +87,9 @@ for (const [path, mod] of Object.entries(screenFiles)) {
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+/** @param {string} hex ex. `'#3EF0FF'` @returns {number} ex. `0x3ef0ff` */
+const toHexNumber = (hex) => parseInt(hex.replace('#', ''), 16);
+
 /**
  * Boussole décorative (repère du lore), reprise telle quelle de `phone/src/dev-stage.js`.
  * @param {Phaser.GameObjects.Graphics} g
@@ -99,6 +113,26 @@ function drawCompass(g, cx, cy, r, color, alpha) {
       cy + Math.sin(a) * r,
     );
   }
+}
+
+/**
+ * Double cadre or du panneau de pause (mêmes proportions que EndScene.js#drawDoubleFrame,
+ * pour un habillage cohérent — dupliqué ici, GameScene.js n'importe pas EndScene.js).
+ * @param {Phaser.GameObjects.Graphics} g
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} w
+ * @param {number} h
+ */
+function drawDoubleFrame(g, cx, cy, w, h) {
+  const inset = w * 0.012;
+  g.lineStyle(2, 0xc9a24a, 1).strokeRect(cx - w / 2, cy - h / 2, w, h);
+  g.lineStyle(1, 0xc9a24a, 0.5).strokeRect(
+    cx - w / 2 + inset,
+    cy - h / 2 + inset,
+    w - inset * 2,
+    h - inset * 2,
+  );
 }
 
 /**
@@ -130,6 +164,8 @@ export class GameScene extends Phaser.Scene {
     this.socket = data.socket;
     this.pendingState = data.state;
     this.pausedSlots = /** @type {{ slot: string, resumeDeadline: number }[]} */ ([]);
+    /** @type {import('@unlockers/shared/types.js').PublicPlayer[]} pour retrouver un surnom en pause */
+    this.players = [];
     /** @type {Set<string>} slots déjà en pause : pour ne jouer le son de déconnexion qu'une fois */
     this.pausedSlotIds = new Set();
     /** @type {number | null} dernière seconde où le tic-tac a joué, pour ne jamais le doubler */
@@ -289,27 +325,159 @@ export class GameScene extends Phaser.Scene {
       .rectangle(W / 2, H / 2, W, H, 0x050807, 0.78)
       .setDepth(PAUSE_DEPTH)
       .setVisible(false);
-    this.pauseText = this.add
-      .text(W / 2, H / 2, '', {
-        fontFamily: FONT_BODY,
-        fontSize: '20px',
-        color: '#e8dcc0',
-        align: 'center',
-        lineSpacing: 8,
-      })
-      .setOrigin(0.5)
-      .setDepth(PAUSE_DEPTH)
-      .setVisible(false);
 
-    // Pas de `game:tick` pendant une pause (le serveur gèle le chrono) : le compte à
-    // rebours "reprise dans X s" doit donc se recalculer tout seul, pas attendre le serveur.
+    // Panneau de pause (docs/maquettes/jeu-pause.pdf) : cadre + boussole statiques (même motif
+    // que EndScene.js) ; les lignes par joueur sont reconstruites dans rebuildPausedPanel()
+    // (le nombre de joueurs en pause varie), le compte à rebours rafraîchi chaque seconde par
+    // le timer ci-dessous (pas de `game:tick` pendant une pause, le serveur gèle le chrono).
+    this.pausePanel = this.add.container(0, 0).setDepth(PAUSE_DEPTH).setVisible(false);
+    const frameG = this.add.graphics();
+    drawDoubleFrame(frameG, W / 2, H / 2, W * 0.602, H * 0.692);
+    drawCompass(frameG, W / 2, H * 0.256, H * 0.065, 0xc9a24a, 1);
+    this.pausePanel.add(frameG);
+    this.pausePanel.add(
+      this.add
+        .text(W / 2, H * 0.366, 'OPÉRATION EN PAUSE', {
+          fontFamily: FONT_DISPLAY,
+          fontSize: '28px',
+          color: '#c9a24a',
+        })
+        .setOrigin(0.5),
+    );
+    this.pausePanel.add(
+      this.add
+        .text(W / 2, H * 0.421, 'SIGNAL PERDU', {
+          fontFamily: FONT_TYPE,
+          fontSize: '16px',
+          color: COLOR_ALERT,
+        })
+        .setOrigin(0.5),
+    );
+    /** @type {{ resumeDeadline: number, text: Phaser.GameObjects.Text }[]} */
+    this.pausedCountdowns = [];
+
     this.time.addEvent({
       delay: 1000,
       loop: true,
       callback: () => {
-        if (this.pausedSlots.length > 0) this.renderPausedText();
+        if (this.pausedSlots.length > 0) this.updatePausedCountdowns();
       },
     });
+  }
+
+  /**
+   * Reconstruit les lignes variables du panneau de pause (une par joueur déconnecté : pastille,
+   * surnom, nom de code, phrase, bloc REPRISE DANS) et la phrase finale qui les suit. Appelé
+   * seulement quand la composition des joueurs en pause change (voir applyState), pas à
+   * chaque `game:state` : sinon le compte à rebours clignoterait pour rien.
+   */
+  rebuildPausedPanel() {
+    this.pausedRowsContainer?.destroy();
+    this.pausedCountdowns = [];
+    const container = this.add.container(0, 0);
+    const groupHeight = H * 0.218;
+    const startY = H * 0.492;
+    const boxW = W * 0.141;
+    const boxH = H * 0.09;
+
+    this.pausedSlots.forEach((p, i) => {
+      const y = startY + i * groupHeight;
+      const slotColor = SLOT_COLORS[p.slot] ?? '#8f9c94';
+      const nickname = this.players.find((pl) => pl.slot === p.slot)?.nickname ?? p.slot;
+
+      container.add(this.add.circle(W / 2 - 70, y, 6, toHexNumber(slotColor)));
+      const nameText = this.add
+        .text(W / 2 - 56, y, nickname, {
+          fontFamily: FONT_BODY,
+          fontSize: '18px',
+          color: '#e8dcc0',
+        })
+        .setOrigin(0, 0.5);
+      container.add(nameText);
+      container.add(
+        this.add
+          .text(
+            W / 2 - 56 + nameText.width + 10,
+            y,
+            `${p.slot} · ${(AGENT_NAMES[p.slot] ?? '').toUpperCase()}`,
+            {
+              fontFamily: FONT_BODY,
+              fontSize: '14px',
+              color: slotColor,
+            },
+          )
+          .setOrigin(0, 0.5),
+      );
+
+      container.add(
+        this.add
+          .text(
+            W / 2,
+            y + H * 0.064,
+            "Son téléphone se reconnecte tout seul s'il revient à temps.",
+            {
+              fontFamily: FONT_BODY,
+              fontSize: '14px',
+              color: '#8f9c94',
+            },
+          )
+          .setOrigin(0.5),
+      );
+
+      const boxY = y + H * 0.174;
+      const boxG = this.add.graphics();
+      boxG.fillStyle(0x1a160f, 0.9).fillRect(W / 2 - boxW / 2, boxY - boxH / 2, boxW, boxH);
+      boxG.lineStyle(1, 0xc9a24a, 0.45).strokeRect(W / 2 - boxW / 2, boxY - boxH / 2, boxW, boxH);
+      container.add(boxG);
+      container.add(
+        this.add
+          .text(W / 2, boxY - boxH * 0.24, 'REPRISE DANS', {
+            fontFamily: FONT_BODY,
+            fontSize: '11px',
+            color: '#8f9c94',
+          })
+          .setOrigin(0.5),
+      );
+      const countdownText = this.add
+        .text(W / 2, boxY + boxH * 0.14, '', {
+          fontFamily: FONT_DISPLAY,
+          fontSize: '22px',
+          color: '#e8dcc0',
+        })
+        .setOrigin(0.5);
+      container.add(countdownText);
+      this.pausedCountdowns.push({ resumeDeadline: p.resumeDeadline, text: countdownText });
+    });
+
+    const lastBoxBottom =
+      startY + (this.pausedSlots.length - 1) * groupHeight + H * 0.174 + boxH / 2;
+    container.add(
+      this.add
+        .text(
+          W / 2,
+          lastBoxBottom + H * 0.045,
+          'Sans retour, la partie reprend et ses informations sont redistribuées.',
+          {
+            fontFamily: FONT_BODY,
+            fontSize: '13px',
+            color: '#8f9c94',
+            align: 'center',
+            wordWrap: { width: W * 0.52 },
+          },
+        )
+        .setOrigin(0.5),
+    );
+
+    this.pausePanel.add(container);
+    this.pausedRowsContainer = container;
+    this.updatePausedCountdowns();
+  }
+
+  /** Recalculé chaque seconde (pas de `game:tick` pendant une pause, le serveur gèle le chrono). */
+  updatePausedCountdowns() {
+    for (const { resumeDeadline, text } of this.pausedCountdowns) {
+      text.setText(formatTime(Math.max(0, (resumeDeadline - Date.now()) / 1000)));
+    }
   }
 
   /** @param {GameStateWithPause} state */
@@ -328,8 +496,8 @@ export class GameScene extends Phaser.Scene {
     }
     for (let i = 0; i < state.maxErrors; i += 1) {
       const x = W - 40 - (state.maxErrors - 1 - i) * 22;
-      this.lamps.lineStyle(2, 0xb3362b, 1).strokeCircle(x, 70, 7);
-      if (i < state.errors) this.lamps.fillStyle(0xb3362b, 1).fillCircle(x, 70, 7);
+      this.lamps.lineStyle(2, COLOR_ALERT_HEX, 1).strokeCircle(x, 70, 7);
+      if (i < state.errors) this.lamps.fillStyle(COLOR_ALERT_HEX, 1).fillCircle(x, 70, 7);
     }
 
     const module =
@@ -355,6 +523,8 @@ export class GameScene extends Phaser.Scene {
       this.placeBackdrop.setSize(0, 0);
     }
 
+    this.players = state.players ?? [];
+
     const newPausedSlots = state.paused ?? [];
     const newPausedIds = new Set(newPausedSlots.map((p) => p.slot));
     // Un seul son par déconnexion : seulement pour les places nouvellement en pause, jamais
@@ -362,13 +532,17 @@ export class GameScene extends Phaser.Scene {
     for (const id of newPausedIds) {
       if (!this.pausedSlotIds.has(id)) playDisconnect();
     }
+    // Le panneau n'est reconstruit que si la composition change (pas à chaque game:state, qui
+    // arrive aussi pour des raisons sans rapport avec la pause) : sinon le compte à rebours
+    // clignoterait à chaque mise à jour.
+    const pausedChanged = JSON.stringify(this.pausedSlots) !== JSON.stringify(newPausedSlots);
     this.pausedSlotIds = newPausedIds;
     this.pausedSlots = newPausedSlots;
 
     const paused = this.pausedSlots.length > 0;
     this.pauseOverlay.setVisible(paused);
-    this.pauseText.setVisible(paused);
-    if (paused) this.renderPausedText();
+    this.pausePanel.setVisible(paused);
+    if (paused && pausedChanged) this.rebuildPausedPanel();
     // Pas d'ambiance pendant une pause (joueur déconnecté) ni pendant la mélodie (il faut
     // entendre les téléphones).
     setAmbientPlaying(!paused && module?.id !== 'melody');
@@ -428,15 +602,6 @@ export class GameScene extends Phaser.Scene {
   /** @param {number} timeLeft */
   applyTick(timeLeft) {
     this.timer.setText(formatTime(timeLeft));
-    this.timer.setColor(timeLeft <= 30 ? '#e0624f' : '#e8dcc0');
-  }
-
-  /** Message centré ; recalculé chaque seconde par le timer local (pas de `game:tick` en pause). */
-  renderPausedText() {
-    const lines = this.pausedSlots.map((p) => {
-      const left = Math.max(0, Math.ceil((p.resumeDeadline - Date.now()) / 1000));
-      return `${p.slot} déconnecté — reprise sans lui dans ${left} s`;
-    });
-    this.pauseText.setText(lines.join('\n'));
+    this.timer.setColor(timeLeft <= 30 ? COLOR_ALERT : '#e8dcc0');
   }
 }
