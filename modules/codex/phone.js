@@ -5,6 +5,64 @@
  * tenant le téléphone devant un miroir.
  */
 import { doc, h, mount } from '../kit/dom.js';
+import { roleCard } from '../kit/role.js';
+
+/** @param {any} view */
+function instructions(view) {
+  const roles = [];
+  const steps = [];
+  const talk = [];
+  let goal = 'Lis les consignes cachées dans la page du codex.';
+
+  if (view.codex) {
+    roles.push('Lecteur');
+    steps.push(
+      'Lis de droite à gauche ou utilise un miroir.',
+      view.codex.length > 1
+        ? 'Repère les noms en majuscules et lis la dernière phrase en entier.'
+        : 'Repère les noms en majuscules dans leur ordre.',
+    );
+    talk.push(`Lis les mots italiens dans l’ordre au traducteur (${view.translator}).`);
+    if (!view.legend) talk.push('Demande-lui de transmettre la traduction au guide.');
+  }
+
+  if (view.lexicon) {
+    roles.push('Traducteur');
+    goal = 'Traduis les consignes du codex en français.';
+    steps.push('Traduis la consigne avec ton lexique.');
+    if (!view.controls) steps.push('Garde les noms des pièces à actionner dans l’ordre du codex.');
+    talk.push(
+      `Demande les mots italiens au lecteur (${view.reader}).`,
+      `Donne au guide (${view.guide}) les noms français des pièces à actionner.`,
+    );
+  }
+
+  if (view.legend) {
+    roles.push('Guide');
+    goal = 'Retrouve les numéros des pièces à actionner.';
+    steps.push('Retrouve chaque numéro dans ta légende.');
+    if (!view.codex && !view.controls) steps.push('Prépare la liste des numéros dans l’ordre.');
+    talk.push(`Demande les noms français dans l’ordre au traducteur (${view.translator}).`);
+    if (!view.controls)
+      talk.push(`Annonce les numéros dans l’ordre à l’opérateur (${view.operator}).`);
+  }
+
+  if (view.controls) {
+    roles.push('Opérateur');
+    goal = 'Actionne les pièces dans l’ordre indiqué par le codex.';
+    if (!view.lexicon && !view.legend) steps.push('Attends la liste complète des numéros.');
+    steps.push('Appuie une fois sur chaque numéro, dans l’ordre.');
+    if (!view.legend) talk.push(`Demande les numéros dans l’ordre au guide (${view.guide}).`);
+  }
+
+  return roleCard({
+    role: roles.join(' + '),
+    goal,
+    steps,
+    talk: talk.join(' '),
+    warn: view.controls ? 'Une erreur remet la séquence à zéro.' : undefined,
+  });
+}
 
 /**
  * @param {HTMLElement} container
@@ -19,12 +77,12 @@ export function render(container, view, send) {
   );
   mount(
     container,
+    instructions(view),
     view.codex &&
       doc(
         'Page du codex',
         'écriture miroir · italien',
         ...view.codex.map((/** @type {string} */ line) => h('p', { class: 'mirror' }, line)),
-        h('p', { class: 'note-doc' }, 'Astuce : tenez votre téléphone devant un miroir.'),
       ),
     view.lexicon &&
       doc(
@@ -54,7 +112,7 @@ export function render(container, view, send) {
       ? h(
           'section',
           { class: 'ctrl' },
-          h('p', { class: 'who' }, 'Vous actionnez la machine'),
+          h('p', { class: 'who' }, 'Commandes de la machine'),
           progress,
           h(
             'div',
@@ -71,14 +129,8 @@ export function render(container, view, send) {
               ),
             ),
           ),
-          h('p', { class: 'note' }, 'Une mauvaise pièce bloque la machine : on recommence.'),
         )
-      : h(
-          'p',
-          { class: 'note' },
-          `C’est ${view.operator} qui actionne la machine. Aidez-le à trouver l’ordre.`,
-        ),
-    !view.controls && progress,
+      : progress,
   );
 }
 

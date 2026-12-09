@@ -19,6 +19,7 @@ import { h } from './dom.js';
 import { sfx } from '@unlockers/modules/kit/audio.js';
 import { MODULE_EPOCHS, MODULE_NAMES, PHONE_MODULES } from './modules.js';
 import { LORE_DETAILS, NARRATION, narrate } from './narration.js';
+import { closeInterlude, showEpoch, showNext } from './interlude.js';
 import { loadSession, saveSession, socket } from './net.js';
 
 /** Messages lisibles pour les codes d'erreur du serveur. */
@@ -108,6 +109,31 @@ socket.on(EVENTS.LOBBY_UPDATE, (payload) => {
   if (state.page === 'lobby') render();
 });
 
+/** Dernière époque et dernière énigme annoncées (écrans de transition, voir interlude.js). */
+const transition = {
+  epoch: /** @type {string | null} */ (null),
+  focused: /** @type {string | null} */ (null),
+  story: false,
+};
+
+/**
+ * Annonce un changement d'énigme : nouvelle époque en plein écran, sinon court chargement.
+ * @param {string | null} focused
+ */
+function announce(focused) {
+  if (!focused || focused === transition.focused) return;
+  const first = transition.focused === null;
+  transition.focused = focused;
+  const epoch = MODULE_EPOCHS[focused] ?? null;
+  if (epoch && epoch !== transition.epoch) {
+    transition.epoch = epoch;
+    showEpoch(epoch);
+  } else if (!first && transition.story) {
+    // Seulement en mode histoire : en mode d'origine, un changement d'onglet n'est pas une résolution.
+    showNext(MODULE_NAMES[focused] ?? focused);
+  }
+}
+
 socket.on(EVENTS.PLAYER_VIEW, (payload) => {
   state.view = payload;
   if (payload.status === GAME_STATUS.PLAYING) {
@@ -115,8 +141,18 @@ socket.on(EVENTS.PLAYER_VIEW, (payload) => {
       state.errors = 0;
       state.over = null;
       moduleBoxes.clear(); // nouvelle partie : on repart de conteneurs vides
+      transition.epoch = null;
+      transition.focused = null;
+      transition.story = false;
     }
     state.page = 'game';
+    // Mode histoire : une énigme à la fois, les autres verrouillées. Gardé jusqu'à la fin de
+    // la partie (au coffre, plus rien n'est verrouillé).
+    const modules = payload.modules ?? [];
+    transition.story ||=
+      modules.some((/** @type {any} */ m) => m.status === MODULE_STATUS.LOCKED) &&
+      modules.filter((/** @type {any} */ m) => m.status === MODULE_STATUS.ACTIVE).length <= 1;
+    announce(payload.focusedModuleId ?? null);
   }
   // Le serveur envoie l'état de l'équipe : il fait foi (reconnexion, autre téléphone).
   if (typeof payload.errors === 'number') state.errors = payload.errors;
@@ -151,6 +187,7 @@ socket.on(EVENTS.MODULE_RESULT, ({ result }) => {
 });
 
 socket.on(EVENTS.GAME_PAUSED, ({ slot }) => {
+  closeInterlude(); // le bandeau de pause doit rester visible
   state.pause = `${slot} est déconnecté. Partie en pause.`;
   render();
 });
@@ -160,14 +197,23 @@ socket.on(EVENTS.GAME_RESUMED, () => {
 });
 
 socket.on(EVENTS.GAME_OVER, (payload) => {
+  closeInterlude();
   state.over = payload;
   state.page = 'end';
   vibrate(payload.result === 'won' ? [60, 40, 60, 40, 200] : 400);
   render();
 });
 
+/**
+ * Erreurs qui veulent vraiment dire « ta place n'existe plus » pendant une (re)connexion.
+ * Les autres (ex. INVALID_ACTION d'une action tapée pendant la coupure, renvoyée par
+ * socket.io avant player:join) ne doivent pas effacer la session (bug signalé par Basma).
+ */
+const JOIN_FATAL = new Set(['GAME_NOT_FOUND', 'GAME_STARTED', 'GAME_FULL', 'INVALID_PAYLOAD']);
+
 socket.on(EVENTS.ERROR, ({ code }) => {
   const text = ERROR_TEXT[code] ?? 'Erreur inconnue.';
+  if (state.joining && !JOIN_FATAL.has(code)) return;
   if (state.joining) {
     state.joining = false;
     // Reconnexion impossible (partie disparue, serveur redémarré) : on repart de zéro.
@@ -355,10 +401,11 @@ function lobbyPage() {
 function gamePage() {
   const payload = state.view;
   const focused = payload?.focusedModuleId ?? null;
-  // Époque de la partie : celle du premier module qui en déclare une (config.json).
+  // Époque : celle de l'énigme en cours (mode histoire), sinon du premier module qui en a une.
   const epoch =
-    (payload?.modules ?? []).map((/** @type {any} */ m) => MODULE_EPOCHS[m.id]).find(Boolean) ??
-    null;
+    (focused && MODULE_EPOCHS[focused]) ||
+    ((payload?.modules ?? []).map((/** @type {any} */ m) => MODULE_EPOCHS[m.id]).find(Boolean) ??
+      null);
   const maxErrors = payload?.maxErrors ?? DEFAULT_RULES.maxErrors;
   const lamps = Array.from({ length: maxErrors }, (_, i) =>
     h('i', { class: i < state.errors ? 'on' : '' }),
@@ -373,9 +420,15 @@ function gamePage() {
   }
   const renderer = focused ? PHONE_MODULES[focused] : null;
   if (renderer && payload.view) {
-    renderer.render(container, payload.view, (action) =>
-      socket.emit(EVENTS.MODULE_ACTION, { moduleId: focused, action }),
-    );
+    renderer.render(container, payload.view, (action) => {
+      // Pendant une coupure, on n'empile pas d'actions : socket.io les renverrait avant
+      // la reconnexion, et le serveur les refuserait.
+      if (!socket.connected) {
+        toast('Connexion perdue, reconnexion en cours…', 'bad');
+        return;
+      }
+      socket.emit(EVENTS.MODULE_ACTION, { moduleId: focused, action });
+    });
   } else if (focused) {
     container.replaceChildren(h('pre', { class: 'raw' }, JSON.stringify(payload.view, null, 2)));
   } else {
@@ -383,6 +436,11 @@ function gamePage() {
   }
 
   const modules = payload?.modules ?? [];
+  // Mode histoire (calculé à la réception de player:view) : pas d'onglets, une progression.
+  const story = transition.story;
+  const solvedCount = modules.filter(
+    (/** @type {any} */ m) => m.status === MODULE_STATUS.SOLVED,
+  ).length;
   return h(
     'section',
     { class: 'page game' },
@@ -401,7 +459,14 @@ function gamePage() {
       h('span', { class: 'lamps', 'aria-label': `${state.errors} erreur(s)` }, lamps),
     ),
     state.pause && h('p', { class: 'banner' }, state.pause),
-    modules.length > 1 &&
+    story &&
+      h(
+        'p',
+        { class: 'note story-progress' },
+        `Énigme ${Math.min(modules.length, solvedCount + 1)} sur ${modules.length}`,
+      ),
+    !story &&
+      modules.length > 1 &&
       h(
         'nav',
         { class: 'tabs', 'aria-label': 'Modules' },

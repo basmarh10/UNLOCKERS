@@ -17,6 +17,7 @@ import { randInt } from '../kit/rng.js';
  * @typedef {import('@unlockers/shared/types.js').Slot} Slot
  * @typedef {object} MelodyState
  * @property {number[]} notes      index des pads (0 à 3), dans l'ordre
+ * @property {string} instanceId
  * @property {number} musicianIndex
  * @property {Slot} musician
  * @property {number} attempts
@@ -39,24 +40,21 @@ export function musicianOf(state, slots) {
 }
 
 /**
- * Morceaux de la mélodie : répartis dans l'ordre entre les auditeurs (tous sauf le musicien).
+ * Morceaux consécutifs de la mélodie, chacun confié à un seul auditeur.
  * @param {MelodyState} state
  * @param {readonly Slot[]} slots
- * @returns {Record<string, { from: number, to: number }>}
+ * @returns {Record<string, { part: number, from: number, to: number }>}
  */
 export function segments(state, slots) {
   const musician = musicianOf(state, slots);
   const listeners = slots.filter((s) => s !== musician);
   const total = state.notes.length;
-  /** @type {Record<string, { from: number, to: number }>} */
+  /** @type {Record<string, { part: number, from: number, to: number }>} */
   const result = {};
   let from = 0;
   listeners.forEach((slot, i) => {
     const size = Math.ceil((total - from) / (listeners.length - i));
-    // Les extraits se chevauchent d'une note (sauf le dernier) : les auditeurs doivent
-    // raccorder leurs morceaux en reconnaissant la note commune.
-    const overlap = i < listeners.length - 1 ? 1 : 0;
-    result[slot] = { from, to: Math.min(total - 1, from + size - 1 + overlap) };
+    result[slot] = { part: i + 1, from, to: from + size - 1 };
     from += size;
   });
   return result;
@@ -76,6 +74,7 @@ export default {
     }
     return {
       notes,
+      instanceId: globalThis.crypto.randomUUID(),
       musicianIndex: 1,
       musician: /** @type {Slot} */ (controllerAt(slots, 1)),
       attempts: 0,
@@ -85,12 +84,26 @@ export default {
 
   viewFor(state, slot, slots) {
     const musician = musicianOf(state, slots);
-    const base = { total: state.notes.length, musician, solved: state.solved };
-    if (slot === musician) return { ...base, role: 'musician', pads: PADS };
+    const base = {
+      total: state.notes.length,
+      musician,
+      partCount: slots.length - 1,
+      solved: state.solved,
+    };
+    if (slot === musician) {
+      return {
+        ...base,
+        role: 'musician',
+        pads: PADS,
+        instanceId: state.instanceId,
+        attempts: state.attempts,
+      };
+    }
     const segment = segments(state, slots)[slot];
     return {
       ...base,
       role: 'listener',
+      part: segment.part,
       from: segment.from + 1,
       to: segment.to + 1,
       notes: state.notes.slice(segment.from, segment.to + 1),

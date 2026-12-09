@@ -26,6 +26,8 @@ const MESSAGES = {
   drone: 'Repéré par un drone : retour au départ',
   trap: 'Piège déclenché : retour au départ',
 };
+const OBJECTIVE = 'Amenez l’agent jusqu’à la sortie verte.';
+const PLAN_REMINDER = 'Les murs sont invisibles : guidez le pilote avec le plan';
 
 /**
  * @param {any} scene Phaser.Scene
@@ -34,9 +36,21 @@ const MESSAGES = {
 export function render(scene, view) {
   const { layer } = prepareLayer(scene, LAYER, view, IMAGES, render, 'drones-bg');
 
+  const banner = { fontFamily: FONT_BODY, backgroundColor: '#14181c', color: '#ffffff' };
+  layer.add(
+    scene.add
+      .text(480, 96, OBJECTIVE, {
+        ...banner,
+        fontSize: '22px',
+        fontStyle: 'bold',
+        padding: { x: 14, y: 5 },
+      })
+      .setOrigin(0.5),
+  );
+
   const cell = Math.floor(230 / view.size);
   const ox = 480 - (cell * view.size) / 2;
-  const oy = 140;
+  const oy = 160;
   const center = (/** @type {{ x: number, y: number }} */ c) => ({
     x: ox + c.x * cell + cell / 2,
     y: oy + c.y * cell + cell / 2,
@@ -107,12 +121,15 @@ export function render(scene, view) {
   if (!view.solved)
     scene.tweens.add({ targets: dot, alpha: 0.5, duration: 600, yoyo: true, repeat: -1 });
 
+  layer.add(
+    scene.add
+      .text(480, 418, PLAN_REMINDER, { ...banner, fontSize: '23px', padding: { x: 12, y: 5 } })
+      .setOrigin(0.5),
+  );
   const caption = view.solved
     ? 'Sortie atteinte.'
-    : view.flash
-      ? MESSAGES[/** @type {keyof typeof MESSAGES} */ (view.flash)]
-      : 'Guidez l’agent jusqu’à la sortie verte. Les murs sont invisibles.';
-  comicCaption(scene, layer, 480, 506, caption);
+    : MESSAGES[/** @type {keyof typeof MESSAGES} */ (view.flash)];
+  if (caption) comicCaption(scene, layer, 480, 491, caption);
   return layer;
 }
 

@@ -99,3 +99,32 @@ export function pickModules(entries, { playerCount, rng, count }) {
   );
   return finals.length > 0 ? [...regular, finals[0]] : regular;
 }
+
+/** Ordre de l'histoire : Shanghai, puis Florence, puis Néo-Paris (révélation finale). */
+export const STORY_EPOCHS = Object.freeze(['shanghai-1941', 'florence-1503', 'neo-paris-2087']);
+
+/**
+ * Mode histoire (Alan, 09/12) : les énigmes suivent la trame au lieu d'être tirées au hasard.
+ * On prend, époque par époque, les modules compatibles avec le nombre de joueurs, dans l'ordre
+ * de `modules/index.js`, puis le module final. Un module sans époque (le télégramme) n'est
+ * pas joué dans ce mode. `epochs` restreint la partie (ex. une seule époque pour une démo).
+ * @param {readonly ModuleEntry[]} entries
+ * @param {{ playerCount: number, rng: import('@unlockers/shared/types.js').Rng, epochs?: readonly string[] | null }} options
+ * @returns {ModuleEntry[]}
+ */
+export function pickStory(entries, { playerCount, rng, epochs }) {
+  const wanted = STORY_EPOCHS.filter((e) => !epochs || epochs.includes(e));
+  const compatible = entries.filter(
+    (m) => playerCount >= m.config.minPlayers && playerCount <= m.config.maxPlayers,
+  );
+  /** @param {ModuleEntry} m */
+  const epochOf = (m) => /** @type {any} */ (m.config).epoch;
+  const regular = wanted.flatMap((epoch) =>
+    compatible.filter((m) => !m.config.isFinal && epochOf(m) === epoch),
+  );
+  const finals = shuffle(
+    compatible.filter((m) => m.config.isFinal),
+    rng,
+  );
+  return finals.length > 0 ? [...regular, finals[0]] : regular;
+}

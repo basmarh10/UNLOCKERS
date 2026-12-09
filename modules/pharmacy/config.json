@@ -1,7 +1,7 @@
 {
   "id": "pharmacy",
   "name": "La pharmacie",
-  "minPlayers": 3,
+  "minPlayers": 2,
   "maxPlayers": 4,
   "isFinal": false,
   "epoch": "shanghai-1941"

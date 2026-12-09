@@ -2,9 +2,9 @@
 /**
  * Énigme « L'autopsie » (Shanghai 1941, Alan). Fiche : docs/enigmes-epoques.md.
  *
- * Étape 1 : 5 corps sous des draps. L'examinateur soulève un drap et voit le corps sur SON
- * téléphone pendant quelques secondes. La lanterne du gardien balaie la salle (hook `tick`) :
- * soulever le drap qu'elle éclaire = erreur. Les autres ont le signalement de Gu Sanye.
+ * Étape 1 : 5 corps sous des draps. L'examinateur voit le corps sur son téléphone jusqu'à
+ * ce qu'il referme le drap ou que la lanterne du gardien l'éclaire et le fasse retomber.
+ * Les autres ont le signalement de Gu Sanye.
  * Étape 2 : sur le bon corps, la balle ; un autre joueur a la planche des armes.
  *
  * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
@@ -28,7 +28,7 @@ import { pick, shuffle } from '../kit/rng.js';
  * @property {Slot} examiner
  * @property {number} clock         secondes écoulées (hook tick)
  * @property {number} period        secondes passées par la lanterne sur chaque drap
- * @property {{ body: number, until: number } | null} revealed  drap soulevé en ce moment
+ * @property {{ body: number } | null} revealed  drap soulevé en ce moment
  * @property {1 | 2} step
  * @property {number | null} identified
  * @property {number | null} caughtAt  dernier drap soulevé sous la lanterne (animation écran)
@@ -42,7 +42,6 @@ export const SCARS = ['aucune', 'visage', 'bras', 'torse'];
 export const TRAITS = /** @type {const} */ (['height', 'tattoo', 'goldTooth', 'scar', 'ring']);
 /** Ordre de balayage de la lanterne : aller-retour sur les 5 draps. */
 export const SWEEP = [0, 1, 2, 3, 4, 3, 2, 1];
-export const REVEAL_SECONDS = 4;
 
 /** Armes possibles : la balle (étape 2) en désigne une. */
 export const WEAPONS = Object.freeze([
@@ -170,8 +169,12 @@ function differentValue(rng, trait, current) {
   );
 }
 
-/** @param {AutopsyState} state */
-export const lanternAt = (state) => SWEEP[Math.floor(state.clock / state.period) % SWEEP.length];
+/**
+ * @param {AutopsyState} state
+ * @param {number} [offset] nombre de draps à avancer dans le balayage
+ */
+export const lanternAt = (state, offset = 0) =>
+  SWEEP[(Math.floor(state.clock / state.period) + offset) % SWEEP.length];
 
 /**
  * Corps compatibles avec une liste de traits de la cible.
@@ -184,8 +187,8 @@ export function matching(bodies, target, traits) {
 }
 
 /**
- * Ordre de distribution des pièces : les traits vont aux témoins, la planche des armes au
- * premier témoin. L'examinateur n'a aucun trait (il doit écouter les autres).
+ * Chaque témoin reçoit au moins un trait. La planche des armes complète le rôle
+ * de l'un d'eux. L'examinateur observe les corps et valide les réponses.
  * @param {AutopsyState} state
  * @param {readonly Slot[]} slots
  * @returns {Record<string, string[]>}
@@ -264,11 +267,13 @@ export default {
       return {
         ...base,
         role: 'examiner',
+        lantern: lanternAt(state) + 1,
+        lanternNext: lanternAt(state, 1) + 1,
+        caughtAt: state.caughtAt === null ? null : state.caughtAt + 1,
         revealed: revealed
           ? {
               body: revealed.body + 1,
               lines: describe(state.bodies[revealed.body]),
-              secondsLeft: Math.max(0, revealed.until - state.clock),
             }
           : null,
         identified: state.identified === null ? null : state.identified + 1,
@@ -298,6 +303,7 @@ export default {
     return {
       bodies: 5,
       lantern: lanternAt(state),
+      lanternNext: lanternAt(state, 1),
       lifted: state.revealed ? state.revealed.body : null,
       caughtAt: state.caughtAt,
       step: state.step,
@@ -307,8 +313,8 @@ export default {
   },
 
   /**
-   * Actions de l'examinateur : `{ type: 'lift', body: 1-5 }`, `{ type: 'identify', body: 1-5 }`,
-   * `{ type: 'weapon', weapon: id }`.
+   * Actions de l'examinateur : `{ type: 'lift', body: 1-5 }`, `{ type: 'close' }`,
+   * `{ type: 'identify', body: 1-5 }`, `{ type: 'weapon', weapon: id }`.
    * @param {AutopsyState} state
    * @param {Slot} slot
    * @param {unknown} action
@@ -319,12 +325,17 @@ export default {
     if (slot !== examiner) throw new Error('Seul l’examinateur peut agir');
     const a = /** @type {{ type?: unknown, body?: unknown, weapon?: unknown }} */ (action ?? {});
 
+    if (a.type === 'close') {
+      if (state.step !== 1 || !state.revealed) throw new Error('Aucun drap soulevé');
+      return { result: 'ok', state: { ...state, revealed: null } };
+    }
+
     if (a.type === 'lift' || a.type === 'identify') {
       if (state.step !== 1) throw new Error('Étape terminée');
+      if (state.revealed) throw new Error('Referme d’abord le drap soulevé');
       const body = Number(a.body) - 1;
       if (!Number.isInteger(body) || body < 0 || body > 4) throw new Error('Drap invalide');
       if (a.type === 'lift') {
-        if (state.revealed) throw new Error('Un drap est déjà soulevé');
         if (lanternAt(state) === body) {
           return { result: 'error', state: { ...state, caughtAt: body } };
         }
@@ -333,12 +344,12 @@ export default {
           state: {
             ...state,
             caughtAt: null,
-            revealed: { body, until: state.clock + REVEAL_SECONDS },
+            revealed: { body },
           },
         };
       }
       if (body !== state.target) return { result: 'error', state };
-      return { result: 'ok', state: { ...state, step: 2, identified: body, revealed: null } };
+      return { result: 'ok', state: { ...state, step: 2, identified: body, caughtAt: null } };
     }
 
     if (a.type === 'weapon') {
@@ -350,12 +361,14 @@ export default {
     throw new Error('Action inconnue');
   },
 
-  /** Chaque seconde : la lanterne avance, le drap soulevé retombe après quelques secondes. */
+  /** Chaque seconde : si la lanterne atteint le drap soulevé, le gardien le voit. */
   tick(state) {
     if (state.solved) return null;
-    const clock = state.clock + 1;
-    const revealed = state.revealed && clock >= state.revealed.until ? null : state.revealed;
-    return { result: 'ok', state: { ...state, clock, revealed, caughtAt: null } };
+    const next = { ...state, clock: state.clock + 1, caughtAt: null };
+    if (next.revealed?.body === lanternAt(next)) {
+      return { result: 'error', state: { ...next, revealed: null, caughtAt: next.revealed.body } };
+    }
+    return { result: 'ok', state: next };
   },
 };
 
@@ -370,9 +383,14 @@ export const debug = {
   },
   solve(state, slots) {
     const examiner = examinerOf(state, slots);
-    return [
-      [examiner, { type: 'identify', body: state.target + 1 }],
-      [examiner, { type: 'weapon', weapon: state.weapon }],
-    ];
+    if (state.solved) return [];
+    /** @type {[Slot, unknown][]} */
+    const actions = [];
+    if (state.step === 1) {
+      if (state.revealed) actions.push([examiner, { type: 'close' }]);
+      actions.push([examiner, { type: 'identify', body: state.target + 1 }]);
+    }
+    actions.push([examiner, { type: 'weapon', weapon: state.weapon }]);
+    return actions;
   },
 };

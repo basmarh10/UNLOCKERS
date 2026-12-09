@@ -3,7 +3,7 @@
  * Énigme « L'autopsie » (rendu sur l'écran commun, Phaser 3, Alan).
  * Direction artistique : bande dessinée noire (docs/direction-artistique-enigmes.md).
  * Contrat : `render(scene, view)` et `onResult(scene, result)`. Zone de 960 × 540.
- * `view` : `{ bodies, lantern, lifted, caughtAt, step, identified, solved }`.
+ * `view` : `{ bodies, lantern, lanternNext, lifted, caughtAt, step, identified, solved }`.
  *
  * Images (modules/autopsy/assets) : décor de la morgue, corps sous un drap.
  * Tant qu'elles ne sont pas chargées, un dessin de secours s'affiche.
@@ -32,7 +32,6 @@ const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_DOC = "'Special Elite', 'Courier New', monospace";
 const LAYER = '__autopsyLayer';
 const LAST_VIEW = '__autopsyView';
-const LAMP_X = '__autopsyLampX';
 
 const tableX = (/** @type {number} */ i) => 120 + i * 180;
 const TABLE_Y = 420;
@@ -44,10 +43,11 @@ const TABLE_Y = 420;
  * @param {number} cx
  * @param {number} y
  * @param {string} text
+ * @param {number} fontSize
  */
-function caption(scene, layer, cx, y, text) {
+function caption(scene, layer, cx, y, text, fontSize) {
   const t = scene.add
-    .text(cx, y, text, { fontFamily: FONT_DOC, fontSize: '15px', color: '#201810' })
+    .text(cx, y, text, { fontFamily: FONT_DOC, fontSize: `${fontSize}px`, color: '#201810' })
     .setOrigin(0.5);
   const w = t.width + 28;
   const h = t.height + 14;
@@ -59,8 +59,25 @@ function caption(scene, layer, cx, y, text) {
 }
 
 /**
+ * @param {any} scene
+ * @param {any} layer
+ * @param {number} position
+ */
+function drawLantern(scene, layer, position) {
+  const lamp = scene.add.container(tableX(position), 0);
+  const beam = scene.add.graphics();
+  beam.fillStyle(C.lamp, 0.22).fillTriangle(0, 190, -100, TABLE_Y + 46, 100, TABLE_Y + 46);
+  beam.lineStyle(2, C.ink, 0.6).strokeTriangle(0, 190, -100, TABLE_Y + 46, 100, TABLE_Y + 46);
+  beam.fillStyle(C.lamp, 1).fillCircle(0, 186, 12);
+  beam.lineStyle(3, C.ink, 1).strokeCircle(0, 186, 12);
+  beam.lineStyle(3, C.ink, 1).lineBetween(0, 130, 0, 174);
+  lamp.add(beam);
+  layer.add(lamp);
+}
+
+/**
  * @param {any} scene Phaser.Scene
- * @param {{ bodies: number, lantern: number, lifted: number | null, caughtAt: number | null, step: number, identified: number | null, solved: boolean }} view
+ * @param {{ bodies: number, lantern: number, lanternNext: number, lifted: number | null, caughtAt: number | null, step: number, identified: number | null, solved: boolean }} view
  */
 export function render(scene, view) {
   let layer = scene[LAYER];
@@ -156,19 +173,20 @@ export function render(scene, view) {
     );
   }
 
-  // Faisceau de la lanterne du gardien (glisse depuis sa position précédente)
-  const lampTarget = tableX(view.lantern);
-  const lamp = scene.add.container(scene[LAMP_X] ?? lampTarget, 0);
-  const beam = scene.add.graphics();
-  beam.fillStyle(C.lamp, 0.22).fillTriangle(0, 190, -100, TABLE_Y + 46, 100, TABLE_Y + 46);
-  beam.lineStyle(2, C.ink, 0.6).strokeTriangle(0, 190, -100, TABLE_Y + 46, 100, TABLE_Y + 46);
-  beam.fillStyle(C.lamp, 1).fillCircle(0, 186, 12);
-  beam.lineStyle(3, C.ink, 1).strokeCircle(0, 186, 12);
-  beam.lineStyle(3, C.ink, 1).lineBetween(0, 130, 0, 174);
-  lamp.add(beam);
-  layer.add(lamp);
-  scene.tweens.add({ targets: lamp, x: lampTarget, duration: 450, ease: 'Sine.easeInOut' });
-  scene[LAMP_X] = lampTarget;
+  if (view.step === 1) {
+    drawLantern(scene, layer, view.lantern);
+    caption(
+      scene,
+      layer,
+      480,
+      225,
+      `Lanterne : drap ${view.lantern + 1} · Ensuite : drap ${view.lanternNext + 1}`,
+      20,
+    );
+    if (view.caughtAt !== null) {
+      caption(scene, layer, 480, 275, `Le gardien vous a vus au drap ${view.caughtAt + 1}.`, 20);
+    }
+  }
 
   caption(
     scene,
@@ -176,10 +194,11 @@ export function render(scene, view) {
     480,
     160,
     view.step === 1
-      ? 'Trouvez Gu Sanye sans vous faire voir du gardien.'
+      ? 'Identifiez Gu Sanye grâce à son signalement.'
       : view.solved
-        ? 'L’arme a parlé.'
-        : 'Une balle dans le corps : quelle arme a tiré ?',
+        ? 'Vous avez identifié l’arme du crime.'
+        : 'Identifiez l’arme du crime à partir de la balle.',
+    24,
   );
   return layer;
 }

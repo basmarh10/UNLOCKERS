@@ -3,7 +3,7 @@
  * Énigme « La pharmacie » (écran commun, Phaser 3, Alan). Zone de 960 × 540.
  * Les étiquettes sont en chinois. La loupe et ses gravures restent sur le téléphone.
  */
-import { comicCaption, prepareLayer } from '../kit/assets.js';
+import { prepareLayer } from '../kit/assets.js';
 
 /**
  * @typedef {import('./server.js').CapColor} CapColor
@@ -168,10 +168,12 @@ function drawChart(scene, layer, readings) {
         })
         .setOrigin(0.5),
       scene.add
-        .text(point.x, point.y - 10, temperature.toFixed(1).replace('.', ','), {
+        .text(point.x, point.y - 13, temperature.toFixed(1).replace('.', ','), {
           fontFamily: FONT_DOC,
           fontSize: '11px',
           color: C.paperInk,
+          backgroundColor: '#f8edd3',
+          padding: { x: 2, y: 1 },
         })
         .setOrigin(0.5),
     ]);
@@ -184,6 +186,24 @@ function drawChart(scene, layer, readings) {
  */
 export function render(scene, view) {
   const { layer, ready } = prepareLayer(scene, LAYER, view, IMAGES, render, 'pharmacy-bg');
+  const banner = scene.add.graphics();
+  // Sous le bandeau du HUD de l'écran commun (titre, lieu, chrono : y < 90 environ).
+  banner.fillStyle(C.ink, 0.6).fillRoundedRect(204, 74, 560, 30, 6);
+  banner.fillStyle(C.paper, 1).fillRoundedRect(200, 70, 560, 30, 6);
+  banner.lineStyle(2, C.ink, 1).strokeRoundedRect(200, 70, 560, 30, 6);
+  const objective = scene.add
+    .text(
+      480,
+      85,
+      view.administered === null
+        ? 'Administrez le bon remède, dans un flacon sain, à la bonne dose.'
+        : 'Le patient de la chambre 12 respire mieux.',
+      { fontFamily: 'Arial, sans-serif', fontSize: '19px', fontStyle: 'bold', color: C.paperInk },
+    )
+    .setOrigin(0.5);
+  if (objective.width > 540) objective.setScale(540 / objective.width);
+  layer.add([banner, objective]);
+
   const cabinet = scene.add.graphics();
   layer.add(cabinet);
   cabinet.fillStyle(C.ink, 0.55).fillRect(227, 119, 398, 377);
@@ -198,15 +218,6 @@ export function render(scene, view) {
   for (const bottle of view.bottles)
     drawBottle(scene, layer, ready, bottle, bottle.index === view.administered);
   drawChart(scene, layer, view.chart);
-  comicCaption(
-    scene,
-    layer,
-    480,
-    81,
-    view.administered === null
-      ? 'Chambre 12 : le bon remède, dans un flacon sain, à la bonne dose.'
-      : 'Le patient de la chambre 12 respire mieux.',
-  );
   return layer;
 }
 

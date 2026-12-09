@@ -84,15 +84,34 @@ export function render(scene, view) {
       })
       .setOrigin(0.5),
   );
-  comicCaption(
-    scene,
-    layer,
-    480,
-    506,
-    view.solved
-      ? 'Mélodie reconnue : la porte s’ouvre.'
-      : 'Les auditeurs ont la mélodie, le musicien a les pads. Écoutez-vous !',
-  );
+  if (view.solved) {
+    comicCaption(scene, layer, 480, 490, 'Mélodie reconnue : la porte s’ouvre.');
+  } else {
+    const style = {
+      fontFamily: FONT_BODY,
+      fontStyle: 'bold',
+      backgroundColor: 'rgba(12,16,20,0.92)',
+      padding: { x: 14, y: 4 },
+    };
+    layer.add(
+      scene.add
+        .text(480, 424, 'Recomposez la mélodie pour ouvrir la porte.', {
+          ...style,
+          fontSize: '30px',
+          color: '#ffffff',
+        })
+        .setOrigin(0.5),
+    );
+    layer.add(
+      scene.add
+        .text(480, 494, 'Montez le son de vos téléphones', {
+          ...style,
+          fontSize: '24px',
+          color: '#ffe2a4',
+        })
+        .setOrigin(0.5),
+    );
+  }
   return layer;
 }
 

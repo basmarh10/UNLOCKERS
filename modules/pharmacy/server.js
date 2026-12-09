@@ -175,16 +175,18 @@ function pieceContent(state, type) {
 export default {
   setup({ slots, rng }) {
     const drug = pick(rng, DRUGS);
-    const others = shuffle(
+    const [decoy, ...others] = shuffle(
       rng,
       DRUGS.filter((other) => other !== drug),
-    ).slice(0, 6);
-    // On garde aussi des flacons sains parmi les autres médicaments pour que le lexique compte.
-    const contaminatedOthers = randInt(rng, 1, 3);
+    ).slice(0, 5);
+    const contaminatedSingles = randInt(rng, 0, 2);
+    // Chaque paire comprend un flacon sain et un flacon marqué.
     const bottles = shuffle(rng, [
       makeBottle(rng, drug, false),
       makeBottle(rng, drug, true),
-      ...others.map((other, i) => makeBottle(rng, other, i < contaminatedOthers)),
+      makeBottle(rng, decoy, true),
+      ...others.map((other, i) => makeBottle(rng, other, i < contaminatedSingles)),
+      makeBottle(rng, decoy, false),
     ]);
     const bottle =
       bottles.findIndex((b) => b.drug === drug && !b.engravings.some((e) => e.type === 'compass')) +

@@ -9,7 +9,7 @@
  *
  * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
  */
-import { controllerAt, distribute } from '../kit/pieces.js';
+import { controllerAt } from '../kit/pieces.js';
 import { pick, shuffle } from '../kit/rng.js';
 
 /**
@@ -47,17 +47,16 @@ export const WORDS = Object.freeze([
  * @param {CodexState} state
  */
 export function codexText(state) {
+  const piece = (/** @type {string} */ id) =>
+    `${id === 'ala' ? 'l’' : 'la '}${PARTS[id].it.toUpperCase()}`;
   const steps = state.sequence.map((id, i) => {
     const word = i === 0 ? ORDINALS[0] : i === state.sequence.length - 1 ? ORDINALS[3] : 'poi';
-    return `${word} la ${PARTS[id].it.toUpperCase()}`;
+    return `${word} ${piece(id)}`;
   });
   const lines = [`${steps.join(', ')}.`];
-  if (state.decoy) lines.push(`Non toccare la ${PARTS[state.decoy].it.toUpperCase()} !`);
+  if (state.decoy) lines.push(`Non toccare ${piece(state.decoy)} !`);
   return lines;
 }
-
-/** Ordre de distribution : codex et lexique toujours sur deux téléphones différents. */
-const PIECE_ORDER = ['codex', 'lexicon', 'legend'];
 
 /**
  * @param {CodexState} state
@@ -71,7 +70,7 @@ export function operatorOf(state, slots) {
 }
 
 /** @type {import('@unlockers/shared/types.js').ModuleDefinition<CodexState>} */
-export default {
+const codex = {
   setup({ slots, rng }) {
     const n = slots.length;
     const ids = shuffle(rng, Object.keys(PARTS));
@@ -99,11 +98,20 @@ export default {
 
   viewFor(state, slot, slots) {
     const operator = operatorOf(state, slots);
-    const mine = distribute(PIECE_ORDER, slots)[slot] ?? [];
+    // À deux, le lecteur reçoit aussi la légende.
+    const [reader, translator] = slots;
+    const guide = controllerAt(slots, 2);
     /** @type {any} */
-    const view = { operator, progress: state.progress, total: state.sequence.length };
-    if (mine.includes('codex')) view.codex = codexText(state);
-    if (mine.includes('lexicon')) {
+    const view = {
+      reader,
+      translator,
+      guide,
+      operator,
+      progress: state.progress,
+      total: state.sequence.length,
+    };
+    if (slot === reader) view.codex = codexText(state);
+    if (slot === translator) {
       view.lexicon = [
         ...WORDS,
         ...state.parts
@@ -111,7 +119,7 @@ export default {
           .sort((a, b) => a.it.localeCompare(b.it)),
       ];
     }
-    if (mine.includes('legend')) {
+    if (slot === guide) {
       view.legend = state.parts.map((id, i) => ({ number: i + 1, fr: PARTS[id].fr }));
     }
     if (slot === operator) view.controls = { count: state.parts.length };
@@ -141,13 +149,18 @@ export default {
   handleAction(state, slot, action, slots) {
     const operator = slots ? operatorOf(state, slots) : state.operator;
     if (slot !== operator) throw new Error('Seul l’opérateur actionne la machine');
+    if (state.solved) throw new Error('La machine a déjà pris son envol');
     const a = /** @type {{ type?: unknown, part?: unknown }} */ (action ?? {});
     if (a.type !== 'press') throw new Error('Action inconnue');
-    const index = Number(a.part) - 1;
-    if (!Number.isInteger(index) || index < 0 || index >= state.parts.length) {
+    if (
+      typeof a.part !== 'number' ||
+      !Number.isInteger(a.part) ||
+      a.part < 1 ||
+      a.part > state.parts.length
+    ) {
       throw new Error('Pièce invalide');
     }
-    if (state.parts[index] !== state.sequence[state.progress]) {
+    if (state.parts[a.part - 1] !== state.sequence[state.progress]) {
       return { result: 'error', state: { ...state, progress: 0 } };
     }
     const progress = state.progress + 1;
@@ -155,6 +168,9 @@ export default {
     return { result: solved ? 'solved' : 'ok', state: { ...state, progress, solved } };
   },
 };
+
+export const { setup, viewFor, screenView, handleAction } = codex;
+export default codex;
 
 /**
  * Aide au debug (bac à sable uniquement).
@@ -168,9 +184,8 @@ export const debug = {
   },
   solve(state, slots) {
     const operator = operatorOf(state, slots);
-    return state.sequence.map((id) => [
-      operator,
-      { type: 'press', part: state.parts.indexOf(id) + 1 },
-    ]);
+    return state.sequence
+      .slice(state.progress)
+      .map((id) => [operator, { type: 'press', part: state.parts.indexOf(id) + 1 }]);
   },
 };

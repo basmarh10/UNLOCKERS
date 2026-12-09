@@ -6,7 +6,7 @@
  * (un chemin est bloqué). Deux roues qui s'engrènent tournent en sens inverse ; deux roues
  * sur le même axe (à partir de 3 joueurs) tournent ensemble. La note de Léonard dit dans
  * quel sens doit tourner l'aile. L'opérateur choisit le chemin et le sens de la manivelle.
- * Aucun calcul : on compte les roues, pair ou impair.
+ * On inverse le sens à chaque engrènement en suivant le chemin intact.
  *
  * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
  */
@@ -108,12 +108,13 @@ export default {
     const open = rng() < 0.5 ? 'A' : 'B';
     const blocked = open === 'A' ? 'B' : 'A';
     const cracked = pick(rng, paths[blocked]);
-    // À partir de 3 joueurs : deux roues voisines du bon chemin partagent un axe.
+    // L’axe peut se trouver sur l’un ou l’autre chemin : il ne révèle pas le chemin intact.
     /** @type {[string, string] | null} */
     let axle = null;
-    if (n >= 3 && paths[open].length >= 2) {
-      const i = randInt(rng, 0, paths[open].length - 2);
-      axle = [paths[open][i], paths[open][i + 1]];
+    if (n >= 3) {
+      const wheels = rng() < 0.5 ? paths.A : paths.B;
+      const i = randInt(rng, 0, wheels.length - 2);
+      axle = [wheels[i], wheels[i + 1]];
     }
     /** @type {Dir} */
     const wing = rng() < 0.5 ? 'cw' : 'ccw';
@@ -139,7 +140,7 @@ export default {
     const operator = operatorOf(state, slots);
     const mine = distribute(pieceOrder(state), slots)[slot] ?? [];
     /** @type {any} */
-    const view = { operator, solved: state.solved };
+    const view = { operator, solved: state.solved, hasAxleClue: state.axle !== null };
     const name = (/** @type {string} */ a) =>
       state.riddles ? ANIMAL_RIDDLES[/** @type {keyof typeof ANIMAL_RIDDLES} */ (a)] : a;
     if (mine.includes('cracked')) view.cracked = name(state.cracked);

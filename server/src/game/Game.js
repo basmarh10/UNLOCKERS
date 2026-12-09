@@ -24,7 +24,7 @@ import {
   MIN_PLAYERS,
   MODULE_STATUS,
 } from '@unlockers/shared';
-import { pickModules } from './moduleLoader.js';
+import { pickModules, pickStory } from './moduleLoader.js';
 import { createRng, randomSeed } from './rng.js';
 
 /**
@@ -52,6 +52,10 @@ import { createRng, randomSeed } from './rng.js';
  * @property {number} regularModuleCount
  * @property {number} focusCooldownMs
  * @property {number} [reconnectGraceMs] délai pour revenir après une déconnexion (60 s)
+ * @property {number} [moduleSeconds] mode histoire : temps par énigme, une énigme à la fois
+ *   dans l'ordre des époques (0 ou absent = mode d'origine, chrono global)
+ * @property {string[] | null} [epochs] mode histoire : époques jouées (toutes si absent)
+ * @property {number} [revealSeconds] mode histoire : secondes d'affichage d'une énigme résolue
  */
 
 /**
@@ -60,6 +64,9 @@ import { createRng, randomSeed } from './rng.js';
  */
 
 /** @typedef {{ ok: false, code: ErrorCode }} Refusal */
+
+/** Mode histoire : secondes pendant lesquelles une énigme résolue reste à l'écran. */
+export const STORY_REVEAL_SECONDS = 4;
 
 export class Game {
   /**
@@ -91,6 +98,10 @@ export class Game {
     this.over = null;
     /** Horodatages (ms) du lancement et de la fin, pour la sauvegarde. @type {number | null} */
     this.startedAt = null;
+    /** Secondes de jeu réellement écoulées (hors pauses), pour le bilan du mode histoire. */
+    this.elapsed = 0;
+    /** Mode histoire : secondes restantes de révélation de l'énigme qu'on vient de résoudre. */
+    this.revealLeft = 0;
     /** @type {number | null} */
     this.endedAt = null;
     /** Aléatoire de la partie (créé au lancement, réutilisé pour la redistribution). */
@@ -106,6 +117,11 @@ export class Game {
   /** La partie est en pause : au moins un joueur déconnecté qu'on attend encore. */
   get isPaused() {
     return this.waitingFor.size > 0;
+  }
+
+  /** Mode histoire : énigmes dans l'ordre des époques, chrono par énigme. */
+  get isStory() {
+    return (this.rules.moduleSeconds ?? 0) > 0;
   }
 
   get isPlaying() {
@@ -141,26 +157,39 @@ export class Game {
     this.rng = rng;
     this.waitingFor.clear();
     this.slots = players.map((p) => p.slot);
-    this.modules = pickModules(this.registry, {
-      playerCount: this.slots.length,
-      rng,
-      count: this.rules.regularModuleCount,
-    }).map(({ config, server }) => ({
+    const story = this.isStory;
+    const picked = story
+      ? pickStory(this.registry, {
+          playerCount: this.slots.length,
+          rng,
+          epochs: this.rules.epochs,
+        })
+      : pickModules(this.registry, {
+          playerCount: this.slots.length,
+          rng,
+          count: this.rules.regularModuleCount,
+        });
+    this.modules = picked.map(({ config, server }) => ({
       id: config.id,
       isFinal: config.isFinal,
-      status: config.isFinal ? MODULE_STATUS.LOCKED : MODULE_STATUS.ACTIVE,
+      status: config.isFinal || story ? MODULE_STATUS.LOCKED : MODULE_STATUS.ACTIVE,
       state: server.setup({ slots: [...this.slots], rng }),
       solvedAt: null,
       definition: server,
     }));
+    // Mode histoire : une seule énigme ouverte à la fois, la première de la trame.
+    const first = this.modules.find((m) => !m.isFinal);
+    if (story && first) first.status = MODULE_STATUS.ACTIVE;
     // Aucun module normal disponible (début du projet, tests) : le final est jouable tout de suite
     if (this.modules.every((m) => m.isFinal)) {
       for (const m of this.modules) m.status = MODULE_STATUS.ACTIVE;
     }
-    this.timeLeft = this.rules.durationSeconds;
+    this.timeLeft = story ? (this.rules.moduleSeconds ?? 0) : this.rules.durationSeconds;
     this.errors = 0;
     this.over = null;
     this.startedAt = this.now();
+    this.elapsed = 0;
+    this.revealLeft = 0;
     this.endedAt = null;
     this.lastFocusAt = -Infinity;
     this.focusedModuleId = this.nextActiveModuleId();
@@ -264,6 +293,14 @@ export class Game {
   tick() {
     this.tickResults = [];
     if (!this.isPlaying || this.isPaused) return false;
+    this.elapsed += 1;
+    // Mode histoire : l'énigme résolue reste affichée quelques secondes (révélation, animation),
+    // chrono figé, puis on ouvre la suivante.
+    if (this.revealLeft > 0) {
+      this.revealLeft -= 1;
+      if (this.revealLeft === 0) this.advanceStory();
+      return false;
+    }
     this.timeLeft = Math.max(0, this.timeLeft - 1);
     this.tickModules();
     if (this.over) return true;
@@ -379,9 +416,35 @@ export class Game {
       this.finish(GAME_RESULT.WON, END_REASON.FINAL_SOLVED);
       return;
     }
-    if (regularDone && final?.status === MODULE_STATUS.LOCKED) final.status = MODULE_STATUS.ACTIVE;
+    if (this.isStory) {
+      // Mode histoire : le focus reste sur l'énigme résolue pendant la révélation (voir tick).
+      const reveal = this.rules.revealSeconds ?? STORY_REVEAL_SECONDS;
+      if (reveal > 0) {
+        this.revealLeft = reveal;
+        return;
+      }
+      this.advanceStory();
+      return;
+    } else if (regularDone && final?.status === MODULE_STATUS.LOCKED)
+      final.status = MODULE_STATUS.ACTIVE;
     // Déplacement automatique : ne compte pas dans le délai de focus des joueurs.
     this.focusedModuleId = this.nextActiveModuleId();
+  }
+
+  /**
+   * Mode histoire : ouvre l'énigme suivante de la trame (ou le final), relance le chrono et
+   * déplace le focus. Ajoute un résultat `ok` pour que le serveur diffuse le nouvel état.
+   */
+  advanceStory() {
+    this.revealLeft = 0;
+    const final = this.modules.find((m) => m.isFinal);
+    const next = this.modules.find((m) => m.status === MODULE_STATUS.LOCKED && !m.isFinal);
+    if (next) next.status = MODULE_STATUS.ACTIVE;
+    else if (final?.status === MODULE_STATUS.LOCKED) final.status = MODULE_STATUS.ACTIVE;
+    this.timeLeft = this.rules.moduleSeconds ?? this.timeLeft;
+    this.focusedModuleId = this.nextActiveModuleId();
+    if (this.focusedModuleId)
+      this.tickResults.push({ moduleId: this.focusedModuleId, result: ACTION_RESULT.OK });
   }
 
   /** Premier module actif (ordre de la partie : normaux puis final). */
@@ -401,7 +464,7 @@ export class Game {
     this.over = {
       result,
       reason,
-      time: this.rules.durationSeconds - this.timeLeft,
+      time: this.isStory ? this.elapsed : this.rules.durationSeconds - this.timeLeft,
       errors: this.errors,
     };
   }

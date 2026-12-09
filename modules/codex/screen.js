@@ -15,7 +15,6 @@ const C = Object.freeze({
   jade: 0x4f8a6b,
 });
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
-const FONT_DOC = "'Special Elite', 'Courier New', monospace";
 const LAYER = '__codexLayer';
 
 /** Décor commun de Florence (modules/kit/backgrounds). */
@@ -101,24 +100,13 @@ export function render(scene, view) {
 
   layer.add(
     scene.add
-      .text(480, y0 + 30, 'CODEX · LEONARDO', {
-        fontFamily: FONT_DISPLAY,
-        fontSize: '22px',
-        color: '#8a5a2b',
+      .text(480, y0 + 34, 'Activez les pièces dans l’ordre.', {
+        fontFamily: "'IBM Plex Sans', 'Segoe UI', sans-serif",
+        fontSize: '28px',
+        fontStyle: 'bold',
+        color: '#4a3420',
       })
       .setOrigin(0.5),
-  );
-  // Une ligne en écriture miroir, pour l'ambiance
-  layer.add(
-    scene.add
-      .text(480, y0 + 60, 'la macchina vola solo con ordine', {
-        fontFamily: FONT_DOC,
-        fontSize: '16px',
-        color: '#8a5a2b',
-      })
-      .setOrigin(0.5)
-      .setScale(-1, 1)
-      .setAlpha(0.6),
   );
 
   const positions = ready
@@ -164,7 +152,7 @@ export function render(scene, view) {
     506,
     view.solved
       ? 'La machine prend son envol.'
-      : `Pièces actionnées dans l’ordre : ${view.progress} / ${view.total}`,
+      : `Pièces actionnées : ${view.progress} / ${view.total}`,
   );
   return layer;
 }

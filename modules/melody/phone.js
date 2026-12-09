@@ -5,12 +5,14 @@
  */
 import { PAD_FREQUENCIES, playPads, tone } from '../kit/audio.js';
 import { doc, h, mount } from '../kit/dom.js';
+import { roleCard } from '../kit/role.js';
 
 /** Formes des pads (pas de nom de note : on joue à l'oreille). */
 export const PAD_SHAPES = Object.freeze(['◆', '●', '▲', '■']);
 const PAD_COLORS = ['#4fd1ff', '#6fe3a1', '#f2c46b', '#ff7fa8'];
+const ordinal = (/** @type {number} */ part) => (part === 1 ? '1er' : `${part}e`);
 
-/** Mélodie composée par le musicien (remise à zéro à chaque nouvelle partie). */
+/** Mélodie composée par le musicien entre deux tentatives traitées par le serveur. */
 const composition = { key: '', notes: /** @type {number[]} */ ([]) };
 
 /**
@@ -20,47 +22,77 @@ const composition = { key: '', notes: /** @type {number[]} */ ([]) };
  */
 export function render(container, view, send) {
   const again = () => render(container, view, send);
-  if (view.solved) {
-    mount(container, h('p', { class: 'success' }, 'La porte reconnaît la mélodie : elle s’ouvre.'));
-    return;
-  }
+  const soundCheck = doc(
+    'Monte le son et coupe le mode silencieux',
+    null,
+    h(
+      'button',
+      { type: 'button', class: 'btn primary', onclick: () => tone(PAD_FREQUENCIES[1], 0.2) },
+      'Tester le son',
+    ),
+  );
+  const success =
+    view.solved && h('p', { class: 'success' }, 'La porte reconnaît la mélodie : elle s’ouvre.');
 
   if (view.role === 'listener') {
-    const count = view.to - view.from + 1;
+    const part = ordinal(view.part);
+    const order = view.part === 1 ? 'en premier' : `après le ${ordinal(view.part - 1)} morceau`;
     mount(
       container,
+      roleCard({
+        role: `Auditeur, ${part} morceau`,
+        goal: 'Aide le musicien à retrouver les notes de ton morceau.',
+        steps: [
+          'Appuie sur « Réécouter » pour entendre tes notes.',
+          `Annonce que tu as le ${part} morceau.`,
+          `Fais écouter tes notes ${order}.`,
+        ],
+        talk: `Demande au musicien (${view.musician}) de jouer ses touches pour comparer vos notes.`,
+      }),
+      soundCheck,
+      success,
       doc(
-        'Enregistrement intercepté',
-        `notes ${view.from} à ${view.to} sur ${view.total}`,
+        `${part} morceau sur ${view.partCount}`,
+        view.from === view.to ? `Note ${view.from}` : `Notes ${view.from} à ${view.to}`,
         h(
-          'p',
-          {},
-          `Vous seul entendez ce morceau (${count} note${count > 1 ? 's' : ''}). Écoutez-le, puis décrivez-le au musicien : plus aigu, plus grave, la même que la précédente…`,
+          'button',
+          { type: 'button', class: 'btn primary', onclick: () => playPads(view.notes) },
+          'Réécouter',
         ),
       ),
-      h(
-        'button',
-        { type: 'button', class: 'btn primary', onclick: () => playPads(view.notes) },
-        '▶ Écouter mon morceau',
-      ),
-      h('p', { class: 'note' }, `Le musicien est ${view.musician}.`),
     );
     return;
   }
 
-  const key = `${view.total}|${view.musician}`;
+  const card = roleCard({
+    role: 'Musicien',
+    goal: 'Recompose la mélodie pour ouvrir la porte.',
+    steps: [
+      view.partCount === 1
+        ? 'Écoute le morceau de l’auditeur.'
+        : 'Écoute le 1er morceau, puis les suivants dans l’ordre.',
+      `Reproduis les ${view.total} notes dans cet ordre avec tes touches sonores.`,
+      'Réécoute ta mélodie, puis joue-la à la porte.',
+    ],
+    talk:
+      view.partCount === 1
+        ? 'Demande à l’auditeur de te faire écouter son morceau.'
+        : 'Demande à chaque auditeur le numéro de son morceau, puis fais-les jouer à tour de rôle.',
+  });
+  const key = `${view.instanceId}|${view.total}|${view.musician}|${view.attempts}`;
   if (composition.key !== key) Object.assign(composition, { key, notes: [] });
+  if (view.solved) {
+    mount(container, card, soundCheck, success);
+    return;
+  }
+
   mount(
     container,
+    card,
+    soundCheck,
     h(
       'section',
       { class: 'ctrl' },
-      h('p', { class: 'who' }, 'Vous êtes le musicien'),
-      h(
-        'p',
-        { class: 'note' },
-        `Touchez les pads pour les entendre et composer la mélodie de ${view.total} notes. Les autres l’ont entendue.`,
-      ),
       h(
         'div',
         { class: 'grid4' },
@@ -116,7 +148,7 @@ export function render(container, view, send) {
             disabled: composition.notes.length === 0,
             onclick: () => playPads(composition.notes),
           },
-          '▶ Réécouter',
+          'Réécouter',
         ),
       ),
       h(
@@ -127,7 +159,6 @@ export function render(container, view, send) {
           disabled: composition.notes.length !== view.total,
           onclick: () => {
             send({ type: 'submit', notes: [...composition.notes] });
-            composition.notes = [];
           },
         },
         'Jouer la mélodie à la porte',
