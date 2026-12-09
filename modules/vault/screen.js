@@ -4,33 +4,41 @@
  *
  * Un anneau par joueur présent, de l'extérieur (dernier arrivé) vers l'intérieur : bande
  * sombre, bords et symboles de la couleur de son agent (docs/modules/README.md), cadre en
- * laiton. Celui sous le repère est agrandi ; aligné, il passe dans une case claire tenue
- * entièrement dans la bande (jamais vert : c'est la couleur de Vigie). À droite, l'état de
- * chaque agent (✓ si aligné) et la jauge de maintien simultané.
+ * laiton. Les symboles sont les dessins de `glyphs.js` (les mêmes que sur les téléphones).
+ * Une fenêtre claire, sous le repère, montre le symbole courant de chaque anneau, sans
+ * jamais dire s'il est juste : l'écran n'indique AUCUN anneau aligné.
+ * À droite : qui maintient, la jauge de vérification et, après un essai raté, le nombre
+ * d'anneaux mal placés (jamais lesquels).
  */
 import { prepareLayer } from '../kit/assets.js';
+import { GLYPHS, GLYPH_STROKE } from './glyphs.js';
 
 /**
- * @typedef {{ slot: string, position: number, symbol: string, aligned: boolean, holding: boolean }} VaultRing
+ * @typedef {{ slot: string, position: number, symbol: string, holding: boolean }} VaultRing
  * @typedef {{ symbols: string[], rings: VaultRing[], holding: number, total: number,
- *   holdSeconds: number, holdRequired: number, opened: boolean }} VaultView
+ *   holdSeconds: number, holdRequired: number, check?: { attempt: number, wrong: number } | null,
+ *   opened: boolean }} VaultView
  */
 
 const LAYER = '__vaultLayer';
 /** Durée d'une rotation d'anneau (chemin le plus court), en millisecondes. */
-const ROTATE_DURATION_MS = 200;
+const ROTATE_DURATION_MS = 220;
 const CX = 440;
-const CY = 280;
+const CY = 285;
 const OUTER_RADIUS = 165;
 const RING_STEP = 34;
-const FRAME_RADIUS = OUTER_RADIUS + 14;
-const SIDEBAR_X = 730;
+const BAND_WIDTH = 28;
+const FRAME_RADIUS = OUTER_RADIUS + 15;
+const GLYPH_SIZE = 19;
+const WINDOW_GLYPH_SIZE = 23;
+const SIDEBAR_X = 712;
 
 const INK = 0x0b0b0c;
 const BAND_DARK = 0x16130f;
 const BRASS = 0xc9a24a;
-/** Case d'alignement : ni vert (couleur de Vigie, P4), ni la couleur d'un autre agent. */
+/** Fenêtre du repère : claire, la même pour tous les anneaux (ni vert ni couleur d'agent). */
 const GLOW = 0xf6e6c4;
+const ALERT = 0xff8a7a;
 const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 
@@ -54,7 +62,7 @@ const cssColor = (hex) => `#${hex.toString(16).padStart(6, '0')}`;
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Angle (radians) du symbole d'index `k` quand la molette est à `position` (0 = sous le
+ * Angle (radians) du symbole d'index `k` quand l'anneau est à `position` (0 = sous le
  * repère, en haut de l'écran).
  * @param {number} k
  * @param {number} position
@@ -73,6 +81,47 @@ function shortestDelta(from, to, total) {
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 
 /**
+ * Dessine un symbole de `glyphs.js` centré en (x, y), dans un carré de `size` pixels.
+ * @param {any} g Phaser.GameObjects.Graphics
+ * @param {string} id
+ * @param {number} x
+ * @param {number} y
+ * @param {number} size
+ * @param {number} color
+ */
+function drawGlyph(g, id, x, y, size, color) {
+  const s = size / 100;
+  const px = (/** @type {number} */ v) => x + (v - 50) * s;
+  const py = (/** @type {number} */ v) => y + (v - 50) * s;
+  g.lineStyle(Math.max(1.4, GLYPH_STROKE * s), color, 1);
+  g.fillStyle(color, 1);
+  for (const shape of GLYPHS[id] ?? []) {
+    if (shape.k === 'circle') {
+      if (shape.fill) g.fillCircle(px(shape.x), py(shape.y), shape.r * s);
+      else g.strokeCircle(px(shape.x), py(shape.y), shape.r * s);
+    } else if (shape.k === 'line') {
+      g.lineBetween(px(shape.x1), py(shape.y1), px(shape.x2), py(shape.y2));
+    } else if (shape.k === 'rect') {
+      const [rx, ry, w, h] = [px(shape.x), py(shape.y), shape.w * s, shape.h * s];
+      const r = (shape.r ?? 0) * s;
+      if (shape.fill) {
+        if (r > 0) g.fillRoundedRect(rx, ry, w, h, r);
+        else g.fillRect(rx, ry, w, h);
+      } else if (r > 0) g.strokeRoundedRect(rx, ry, w, h, r);
+      else g.strokeRect(rx, ry, w, h);
+    } else {
+      /** @type {{ x: number, y: number }[]} */
+      const points = [];
+      for (let i = 0; i < shape.p.length; i += 2) {
+        points.push({ x: px(shape.p[i]), y: py(shape.p[i + 1]) });
+      }
+      if (shape.fill) g.fillPoints(points, true);
+      else g.strokePoints(points, true, true);
+    }
+  }
+}
+
+/**
  * Position affichée pour un anneau en cours de rotation, interpolée entre `from` et `to` par
  * le chemin le plus court, et vrai si le mouvement est terminé.
  * @param {any} scene Phaser.Scene
@@ -87,7 +136,7 @@ function animatedPosition(scene, anim, total) {
 
 /**
  * Repère les anneaux dont la position a changé depuis la dernière vue reçue et programme leur
- * rotation (chemin le plus court, ~200 ms). Sans animation si prefers-reduced-motion.
+ * rotation (chemin le plus court). Sans animation si prefers-reduced-motion.
  * @param {any} scene Phaser.Scene
  * @param {VaultView} view
  */
@@ -116,8 +165,7 @@ function scheduleRotations(scene, view) {
 }
 
 /**
- * Vue à afficher ce rendu : positions interpolées pour les anneaux en cours de rotation
- * (alignement masqué tant que le mouvement n'est pas fini), vue reçue sinon.
+ * Vue à afficher ce rendu : positions interpolées pour les anneaux en cours de rotation.
  * @param {any} scene Phaser.Scene
  * @param {VaultView} view
  */
@@ -133,7 +181,7 @@ function withDisplayPositions(scene, view) {
       delete anims[ring.slot];
       return ring;
     }
-    return { ...ring, position, aligned: false };
+    return { ...ring, position };
   });
   return { ...view, rings };
 }
@@ -174,27 +222,71 @@ function resetIfStale(scene) {
 }
 
 /**
- * Plaque en laiton du coffre et repère doré fixe, bien au-dessus et en dehors du cadre (pas
- * sous le titre ni le chrono de GameScene).
+ * Plaque en laiton du coffre, moyeu central et repère doré fixe, au-dessus du cadre.
  * @param {any} scene Phaser.Scene
  * @param {any} layer
+ * @param {boolean} everyone toute l'équipe maintient (cadre plus lumineux)
  */
-function drawFrame(scene, layer) {
+function drawFrame(scene, layer, everyone) {
   const g = scene.add.graphics();
   g.fillStyle(BAND_DARK, 1).fillCircle(CX, CY, FRAME_RADIUS);
-  g.lineStyle(5, BRASS, 1).strokeCircle(CX, CY, FRAME_RADIUS);
+  g.lineStyle(everyone ? 7 : 5, BRASS, 1).strokeCircle(CX, CY, FRAME_RADIUS);
   g.lineStyle(2, BRASS, 0.5).strokeCircle(CX, CY, FRAME_RADIUS - 9);
-
-  const tipY = CY - FRAME_RADIUS - 10;
+  // Rivets de la plaque
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    g.fillStyle(BRASS, 0.8).fillCircle(
+      CX + Math.cos(a) * (FRAME_RADIUS - 4),
+      CY + Math.sin(a) * (FRAME_RADIUS - 4),
+      2,
+    );
+  }
+  const tipY = CY - FRAME_RADIUS - 8;
   const baseY = tipY - 18;
   g.fillStyle(BRASS, 1).fillTriangle(CX - 11, baseY, CX + 11, baseY, CX, tipY);
   layer.add(g);
 }
 
 /**
+ * Moyeu central du coffre (poignée à quatre branches), dessiné par-dessus les anneaux.
+ * @param {any} scene Phaser.Scene
+ * @param {any} layer
+ * @param {number} radius rayon libre au centre
+ */
+function drawHub(scene, layer, radius) {
+  const r = Math.min(40, radius);
+  const g = scene.add.graphics();
+  g.fillStyle(0x221c14, 1).fillCircle(CX, CY, r);
+  g.lineStyle(3, BRASS, 1).strokeCircle(CX, CY, r);
+  g.lineStyle(5, BRASS, 0.9);
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    g.lineBetween(CX, CY, CX + Math.cos(a) * (r - 8), CY + Math.sin(a) * (r - 8));
+  }
+  g.fillStyle(BRASS, 1).fillCircle(CX, CY, 7);
+  layer.add(g);
+}
+
+/**
+ * Fenêtre claire sous le repère, la même pour tous les anneaux : on y lit le symbole courant
+ * de chaque anneau, sans savoir s'il est juste.
+ * @param {any} scene Phaser.Scene
+ * @param {any} layer
+ * @param {number} innerRadius
+ */
+function drawWindow(scene, layer, innerRadius) {
+  const g = scene.add.graphics();
+  const top = CY - OUTER_RADIUS - BAND_WIDTH / 2 + 1;
+  const bottom = CY - innerRadius + BAND_WIDTH / 2 - 1;
+  g.fillStyle(GLOW, 0.13).fillRoundedRect(CX - 17, top, 34, bottom - top, 6);
+  g.lineStyle(2, BRASS, 0.9).strokeRoundedRect(CX - 17, top, 34, bottom - top, 6);
+  layer.add(g);
+}
+
+/**
  * Un anneau : bande sombre bordée de la couleur de l'agent (bords plus marqués s'il
- * maintient), ses symboles posés dessus dans cette même couleur. Celui sous le repère est
- * agrandi ; aligné, il passe dans une case claire tenue entièrement dans la bande.
+ * maintient), ses symboles dessinés dessus dans cette même couleur. Celui sous le repère est
+ * un peu plus grand et plus clair, quel qu'il soit.
  * @param {any} scene Phaser.Scene
  * @param {any} layer
  * @param {VaultRing} ring
@@ -203,110 +295,134 @@ function drawFrame(scene, layer) {
  */
 function drawRing(scene, layer, ring, symbols, radius) {
   const color = SLOT_COLORS[ring.slot] ?? BRASS;
-  const bandWidth = ring.holding ? 26 : 22;
-  const edgeWidth = ring.holding ? 3 : 2;
+  const edgeWidth = ring.holding ? 4 : 2;
 
   const band = scene.add.graphics();
-  band.lineStyle(bandWidth, BAND_DARK, 1).strokeCircle(CX, CY, radius);
-  band.lineStyle(edgeWidth, color, 1).strokeCircle(CX, CY, radius + bandWidth / 2 - 1);
-  band.lineStyle(edgeWidth, color, 1).strokeCircle(CX, CY, radius - bandWidth / 2 + 1);
+  band.lineStyle(BAND_WIDTH, BAND_DARK, 1).strokeCircle(CX, CY, radius);
+  if (ring.holding) band.lineStyle(BAND_WIDTH, color, 0.16).strokeCircle(CX, CY, radius);
+  band.lineStyle(edgeWidth, color, 1).strokeCircle(CX, CY, radius + BAND_WIDTH / 2 - 1);
+  band.lineStyle(edgeWidth, color, 1).strokeCircle(CX, CY, radius - BAND_WIDTH / 2 + 1);
   layer.add(band);
 
-  symbols.forEach((sym, k) => {
-    const current = k === ring.position;
+  const g = scene.add.graphics();
+  const nearest = ((Math.round(ring.position) % symbols.length) + symbols.length) % symbols.length;
+  symbols.forEach((id, k) => {
     const a = symbolAngle(k, ring.position, symbols.length);
     const x = CX + Math.cos(a) * radius;
     const y = CY + Math.sin(a) * radius;
+    const current = k === nearest;
+    drawGlyph(g, id, x, y, current ? WINDOW_GLYPH_SIZE : GLYPH_SIZE, current ? GLOW : color);
+  });
+  layer.add(g);
+}
 
-    if (current && ring.aligned) {
-      // Case claire tenue dans l'épaisseur de la bande : jamais de chevauchement.
-      const caseH = bandWidth - 6;
-      const caseW = caseH + 4;
-      const box = scene.add.graphics();
-      box.fillStyle(GLOW, 1).fillRoundedRect(x - caseW / 2, y - caseH / 2, caseW, caseH, 4);
-      layer.add(box);
-      layer.add(
-        scene.add
-          .text(x, y, sym, {
-            fontFamily: FONT_BODY,
-            fontSize: '15px',
-            fontStyle: 'bold',
-            color: cssColor(INK),
-          })
-          .setOrigin(0.5),
-      );
-      return;
-    }
-
-    layer.add(
-      scene.add
-        .text(x, y, sym, {
-          fontFamily: FONT_BODY,
-          fontSize: current ? '16px' : '12px',
-          fontStyle: current ? 'bold' : 'normal',
-          color: cssColor(color),
-        })
-        .setOrigin(0.5),
-    );
+/**
+ * @param {any} scene Phaser.Scene
+ * @param {number} x
+ * @param {number} y
+ * @param {string} text
+ * @param {object} [style]
+ */
+function label(scene, x, y, text, style = {}) {
+  return scene.add.text(x, y, text, {
+    fontFamily: FONT_BODY,
+    fontSize: '15px',
+    color: '#c7d0ca',
+    ...style,
   });
 }
 
 /**
- * Liste des agents (aligné ✓ / tourne…) et jauge de maintien simultané.
+ * Qui maintient, jauge de vérification et verdict du dernier essai (nombre seulement).
  * @param {any} scene Phaser.Scene
  * @param {any} layer
  * @param {VaultView} view
  */
 function drawSidebar(scene, layer, view) {
-  let y = 130;
+  let y = 108;
+  layer.add(
+    label(scene, SIDEBAR_X, y, 'MAINTIEN COMMUN', {
+      fontFamily: FONT_DISPLAY,
+      fontSize: '16px',
+      color: cssColor(BRASS),
+    }),
+  );
+  y += 36;
   const sorted = [...view.rings].sort((a, b) => a.slot.localeCompare(b.slot));
   for (const ring of sorted) {
     const color = SLOT_COLORS[ring.slot] ?? BRASS;
     const name = SLOT_NAMES[ring.slot] ?? ring.slot;
-    layer.add(scene.add.circle(SIDEBAR_X, y, 5, color, 1));
+    const dot = scene.add.graphics();
+    if (ring.holding) dot.fillStyle(color, 1).fillCircle(SIDEBAR_X + 7, y, 7);
+    dot.lineStyle(2, color, 1).strokeCircle(SIDEBAR_X + 7, y, 7);
+    layer.add(dot);
     layer.add(
-      scene.add
-        .text(
-          SIDEBAR_X + 14,
-          y,
-          `${ring.slot} ${name} · ${ring.aligned ? 'aligné ✓' : 'tourne…'}`,
-          {
-            fontFamily: FONT_BODY,
-            fontSize: '13px',
-            color: ring.aligned ? cssColor(GLOW) : '#c7d0ca',
-          },
-        )
-        .setOrigin(0, 0.5),
+      label(scene, SIDEBAR_X + 24, y, `${name} · ${ring.holding ? 'maintient' : 'en attente'}`, {
+        color: ring.holding ? cssColor(GLOW) : '#8f9c94',
+      }).setOrigin(0, 0.5),
     );
-    y += 24;
+    y += 28;
   }
 
-  y += 14;
+  y += 8;
+  const everyone = view.total > 0 && view.holding === view.total;
   layer.add(
-    scene.add.text(SIDEBAR_X, y, `${view.holding} / ${view.total} agents maintiennent`, {
-      fontFamily: FONT_BODY,
-      fontSize: '13px',
-      color: '#c7d0ca',
-    }),
+    label(
+      scene,
+      SIDEBAR_X,
+      y,
+      view.opened
+        ? 'Coffre ouvert'
+        : everyone
+          ? 'Vérification…'
+          : `${view.holding} / ${view.total} maintiennent`,
+      { color: everyone || view.opened ? cssColor(GLOW) : '#c7d0ca' },
+    ),
   );
 
-  y += 24;
-  const barW = 150;
-  const barH = 10;
+  y += 28;
+  const barW = 200;
+  const barH = 12;
   const bar = scene.add.graphics();
-  bar.fillStyle(0x1c2420, 1).fillRoundedRect(SIDEBAR_X, y, barW, barH, 5);
+  bar.fillStyle(0x1c2420, 1).fillRoundedRect(SIDEBAR_X, y, barW, barH, 6);
   const progress = view.holdRequired ? Math.min(1, view.holdSeconds / view.holdRequired) : 0;
-  if (progress > 0) bar.fillStyle(BRASS, 1).fillRoundedRect(SIDEBAR_X, y, barW * progress, barH, 5);
-  bar.lineStyle(1, INK, 1).strokeRoundedRect(SIDEBAR_X, y, barW, barH, 5);
+  if (progress > 0) bar.fillStyle(BRASS, 1).fillRoundedRect(SIDEBAR_X, y, barW * progress, barH, 6);
+  bar.lineStyle(1, INK, 1).strokeRoundedRect(SIDEBAR_X, y, barW, barH, 6);
   layer.add(bar);
+
+  y += 30;
+  if (view.check && !view.opened) {
+    const { attempt, wrong } = view.check;
+    const plural = wrong > 1 ? 's' : '';
+    layer.add(
+      label(scene, SIDEBAR_X, y, `Essai ${attempt} raté`, {
+        fontSize: '14px',
+        color: cssColor(ALERT),
+      }),
+    );
+    layer.add(
+      label(
+        scene,
+        SIDEBAR_X,
+        y + 20,
+        `${wrong} ${wrong > 1 ? 'anneaux' : 'anneau'} mal placé${plural}`,
+        {
+          fontFamily: FONT_DISPLAY,
+          fontSize: '19px',
+          color: cssColor(ALERT),
+        },
+      ),
+    );
+    y += 56;
+  }
   layer.add(
-    scene.add
-      .text(SIDEBAR_X + barW + 10, y + barH / 2, `${view.holdSeconds}/${view.holdRequired}s`, {
-        fontFamily: FONT_BODY,
-        fontSize: '12px',
-        color: '#8f9c94',
-      })
-      .setOrigin(0, 0.5),
+    label(
+      scene,
+      SIDEBAR_X,
+      y,
+      'Le coffre ne vérifie que si\ntoute l’équipe maintient\nen même temps.',
+      { fontSize: '13px', color: '#8f9c94', lineSpacing: 3 },
+    ),
   );
 }
 
@@ -324,9 +440,9 @@ function drawOpened(scene, layer) {
   }
   layer.add(
     scene.add
-      .text(CX, CY + OUTER_RADIUS + 30, 'LE COFFRE EST OUVERT', {
+      .text(CX, CY + FRAME_RADIUS + 26, 'LE COFFRE EST OUVERT', {
         fontFamily: FONT_DISPLAY,
-        fontSize: '18px',
+        fontSize: '20px',
         color: cssColor(BRASS),
       })
       .setOrigin(0.5),
@@ -344,13 +460,18 @@ export function render(scene, view) {
   const displayView = withDisplayPositions(scene, view);
 
   const { layer } = prepareLayer(scene, LAYER, displayView, {}, render);
-  drawFrame(scene, layer);
+  const everyone = view.total > 0 && view.holding === view.total;
+  drawFrame(scene, layer, everyone);
+  const count = displayView.rings.length;
+  const innerRadius = OUTER_RADIUS - Math.max(0, count - 1) * RING_STEP;
   // L'extérieur est le dernier joueur arrivé (docs/modules/vault.md).
   [...displayView.rings]
     .reverse()
     .forEach((ring, i) =>
       drawRing(scene, layer, ring, displayView.symbols, OUTER_RADIUS - i * RING_STEP),
     );
+  drawWindow(scene, layer, innerRadius);
+  drawHub(scene, layer, innerRadius - BAND_WIDTH / 2 - 4);
   drawSidebar(scene, layer, displayView);
   if (displayView.opened) drawOpened(scene, layer);
   return layer;

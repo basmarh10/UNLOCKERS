@@ -1,16 +1,11 @@
 // @ts-check
 /**
- * Transitions du téléphone (Alan, 09/12). En mode histoire, les énigmes s'enchaînent une à
- * une : le téléphone l'annonce au lieu de changer d'écran sans prévenir.
- *
- * - Nouvelle époque : plein écran avec l'image de transition, le nom de l'époque, la voix du
- *   narrateur, et « Continuer ».
- * - Énigme suivante (même époque) : court écran de chargement « Énigme résolue, suivante : … ».
- *
+ * Transitions du téléphone entre les énigmes et les époques.
  * L'overlay vit hors de #app : les rendus de main.js ne l'effacent pas.
  */
 import { h } from './dom.js';
-import { NARRATION, narrate, stopNarration } from './narration.js';
+import { MAX_NARRATION_MS, stopNarration } from './narration.js';
+import { callScreen } from '../../modules/kit/call.js';
 
 const IMAGES = Object.freeze({
   'shanghai-1941': new URL('../../modules/kit/transitions/shanghai-1941.webp', import.meta.url)
@@ -36,7 +31,7 @@ const STYLE = `
 .interlude .il-kicker{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:#c9a24a;margin:0}
 .interlude h2{font-family:var(--f-display,Georgia,serif);font-size:2.4rem;margin:.1em 0 0;line-height:1.05}
 .interlude .il-year{font-size:1.2rem;color:#e9d9b0;margin:0 0 .8em}
-.interlude .il-text{line-height:1.45;margin:0 0 1.2em;max-width:34em}
+.interlude .il-text{line-height:1.45;margin:0 0 1.2em;max-width:34em;overflow:auto;min-height:0}
 .interlude .il-row{display:flex;gap:10px}
 .interlude button{flex:1;padding:14px;border-radius:10px;border:1px solid #c9a24a;font-size:1rem;
   background:rgba(201,162,74,.18);color:#f3ead6}
@@ -47,16 +42,21 @@ const STYLE = `
   border-top-color:#c9a24a;animation:il-spin .9s linear infinite;margin:0 auto 14px}
 @keyframes il-in{from{opacity:0}to{opacity:1}}
 @keyframes il-spin{to{transform:rotate(360deg)}}
+.interlude .il-call{margin:0 0 14px}
 @media (prefers-reduced-motion:reduce){.interlude,.interlude .il-spin{animation:none}}
 `;
 
-/** Durée maximale du plein écran d'époque (la voix continue après sa fermeture). */
-const EPOCH_SECONDS = 12;
+/**
+ * @typedef {object} InterludeOptions
+ * @property {string} [text]
+ * @property {Promise<void> | number} [completion] Fin de la voix ou durée en millisecondes.
+ * @property {() => Promise<void>} [replay]
+ * @property {{ agents: Array<{ slot: string, name?: string }>, self?: string | null }} [call]
+ *   Appel avec Kleïs affiché en petit (même scène que sur l'écran commun).
+ */
 
-/** @type {HTMLElement | null} */
-let current = null;
-/** @type {number | undefined} */
-let timer;
+/** @type {(() => void) | null} */
+let dismiss = null;
 
 function ensureStyle() {
   if (document.getElementById('interlude-style')) return;
@@ -64,25 +64,70 @@ function ensureStyle() {
 }
 
 export function closeInterlude() {
-  clearTimeout(timer);
-  current?.remove();
-  current = null;
+  dismiss?.();
 }
 
-/** @param {HTMLElement} el */
-function show(el) {
+/**
+ * @param {HTMLElement} el
+ * @param {InterludeOptions} options
+ * @param {string} skipLabel
+ * @returns {Promise<void>}
+ */
+function show(el, { text, completion = 2200, replay }, skipLabel, onClose = () => {}) {
   ensureStyle();
   closeInterlude();
-  current = el;
-  document.body.append(el);
+  return new Promise((resolve) => {
+    const deadline = Date.now() + MAX_NARRATION_MS;
+    let timer = 0;
+    /** @type {Promise<void> | null} */
+    let playback = null;
+    const close = () => {
+      if (dismiss !== close) return;
+      dismiss = null;
+      window.clearTimeout(timer);
+      if (playback) stopNarration();
+      onClose();
+      el.remove();
+      resolve();
+    };
+    /** @param {Promise<void> | number} end */
+    const waitFor = (end) => {
+      window.clearTimeout(timer);
+      const remaining = Math.max(0, deadline - Date.now());
+      if (typeof end === 'number') {
+        timer = window.setTimeout(close, Math.min(end, remaining));
+        return;
+      }
+      playback = end;
+      timer = window.setTimeout(close, remaining);
+      const finish = () => {
+        if (playback !== end) return;
+        playback = null;
+        close();
+      };
+      void end.then(finish, finish);
+    };
+    dismiss = close;
+    el.append(
+      ...(text ? [h('p', { class: 'il-text' }, text)] : []),
+      h(
+        'div',
+        { class: 'il-row' },
+        replay && h('button', { type: 'button', onclick: () => waitFor(replay()) }, '🔊 Réécouter'),
+        h('button', { type: 'button', class: 'il-go', onclick: close }, skipLabel),
+      ),
+    );
+    document.body.append(el);
+    waitFor(completion);
+  });
 }
 
 /**
  * Plein écran d'arrivée dans une époque.
  * @param {string} epoch
+ * @param {InterludeOptions} options
  */
-export function showEpoch(epoch) {
-  const key = /** @type {keyof typeof NARRATION} */ (`epoque-${epoch}`);
+export function showEpoch(epoch, options) {
   const [title, year] = TITLES[/** @type {keyof typeof TITLES} */ (epoch)] ?? [epoch, ''];
   const image = IMAGES[/** @type {keyof typeof IMAGES} */ (epoch)];
   const el = h(
@@ -96,45 +141,32 @@ export function showEpoch(epoch) {
     h('p', { class: 'il-kicker' }, 'Saut temporel · le chrono tourne déjà'),
     h('h2', {}, title),
     h('p', { class: 'il-year' }, year),
-    NARRATION[key] && h('p', { class: 'il-text' }, NARRATION[key]),
-    h(
-      'div',
-      { class: 'il-row' },
-      NARRATION[key] &&
-        h('button', { type: 'button', onclick: () => narrate(key) }, '🔊 Réécouter'),
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'il-go',
-          onclick: () => {
-            stopNarration();
-            closeInterlude();
-          },
-        },
-        'Continuer',
-      ),
-    ),
   );
-  show(el);
-  if (NARRATION[key]) narrate(key);
-  // Le chrono de l'énigme tourne déjà : on ne cache pas les commandes plus de quelques secondes.
-  timer = window.setTimeout(closeInterlude, EPOCH_SECONDS * 1000);
+  // Le même appel que sur l'écran commun, en petit : on comprend qu'on parle à Kleïs.
+  const call = options.call
+    ? callScreen({ epoch, agents: options.call.agents, self: options.call.self, compact: true })
+    : null;
+  if (call) {
+    call.el.classList.add('il-call');
+    call.speak('relais');
+    el.prepend(call.el);
+  }
+  return show(el, options, 'Continuer', () => call?.close());
 }
 
 /**
- * Court écran de chargement entre deux énigmes de la même époque.
+ * Annonce de l'énigme suivante.
  * @param {string} nextName
+ * @param {InterludeOptions} options
  */
-export function showNext(nextName) {
+export function showNext(nextName, options) {
   const el = h(
     'section',
-    { class: 'interlude il-short', role: 'status' },
+    { class: 'interlude il-short', role: 'dialog', 'aria-label': 'Énigme suivante' },
     h('div', {}, h('div', { class: 'il-spin', 'aria-hidden': 'true' })),
     h('p', { class: 'il-kicker' }, 'Énigme résolue'),
     h('h2', { style: 'font-size:1.6rem' }, nextName),
     h('p', { class: 'il-year' }, 'Énigme suivante, chrono relancé'),
   );
-  show(el);
-  timer = window.setTimeout(closeInterlude, 2200);
+  return show(el, options, 'Passer ⏭');
 }

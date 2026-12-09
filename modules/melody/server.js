@@ -26,7 +26,8 @@ import { randInt } from '../kit/rng.js';
 
 export const PADS = 4;
 /** Longueur de la mélodie selon le nombre de joueurs. */
-export const lengthFor = (/** @type {number} */ n) => (n <= 2 ? 3 : n === 3 ? 4 : 5);
+// Alan, 09/12 : mélodie allongée (avant : 3, 4 et 5 notes), elle était trop simple.
+export const lengthFor = (/** @type {number} */ n) => (n <= 2 ? 5 : n === 3 ? 6 : 7);
 
 /**
  * @param {MelodyState} state

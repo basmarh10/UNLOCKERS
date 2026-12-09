@@ -6,10 +6,10 @@
 
 | Époque | Fichier | Titre | Durée |
 |---|---|---|---|
-| Shanghai 1941 | `shanghai-1941.mp3` | « Shanghai nostalgia 1930 remix » (jazz) | 2 min 45 |
+| Shanghai 1941 | `shanghai-1941.mp3` | « Shanghai Skyline » (Pixabay, id 420937), choisie par Alan le 09/12 | 1 min 48 |
 | Shanghai 1941 (tension) | `shanghai-1941-tension.mp3` | « Guzheng Erhu 4 » (rainstreetcat) | 3 min 48 |
 | Florence 1503 | `florence-1503.mp3` | « Medieval Horizons, In the courtyard of the castle » (quatuor) | 2 min 09 |
-| Néo-Paris 2087 | `neo-paris-2087.mp3` | « Neon futuristic music » (ikoliks_aj, synthwave, pas sombre) | 1 min 43 |
+| Néo-Paris 2087 | `neo-paris-2087.mp3` | « Neo Paris », OST de Remember Me (Olivier Deriviere, Capcom). Sous copyright : usage limité au projet de cours, ne pas publier le jeu avec ce morceau. Choisie par Alan le 09/12 | 4 min 00 |
 | Néo-Paris 2087 (tension) | `neo-paris-2087-tension.mp3` | « Suspense cyberpunk » (The_Mountain) | 2 min 20 |
 
 Volume normalisé (-20 LUFS), 112 kb/s, en boucle.

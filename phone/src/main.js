@@ -18,7 +18,7 @@ import {
 import { h } from './dom.js';
 import { sfx } from '@unlockers/modules/kit/audio.js';
 import { MODULE_EPOCHS, MODULE_NAMES, PHONE_MODULES } from './modules.js';
-import { LORE_DETAILS, NARRATION, narrate } from './narration.js';
+import { LORE_DETAILS, NARRATION, narrate, stopNarration } from './narration.js';
 import { closeInterlude, showEpoch, showNext } from './interlude.js';
 import { loadSession, saveSession, socket } from './net.js';
 
@@ -40,6 +40,12 @@ const END_TEXT = {
   too_many_errors: "Trop d'erreurs.",
   not_enough_players: 'Plus assez de joueurs.',
 };
+
+/** @typedef {keyof typeof NARRATION} Voice */
+/** @typedef {'erreur' | 'derniere-chance' | 'trente-secondes'} AlertVoice */
+
+const EPOCH_TRANSITION_MS = 8000;
+const NEXT_TRANSITION_MS = 2500;
 
 const app = /** @type {HTMLElement} */ (document.getElementById('app'));
 const toastEl = /** @type {HTMLElement} */ (document.getElementById('toast'));
@@ -63,7 +69,7 @@ const state = {
   joining: false,
   /** @type {string | null} */
   joinError: null,
-  /** @type {any} */
+  /** @type {import('@unlockers/shared/types.js').LobbyUpdatePayload | null} */
   lobby: null,
   /** @type {any} */
   view: null,
@@ -109,28 +115,84 @@ socket.on(EVENTS.LOBBY_UPDATE, (payload) => {
   if (state.page === 'lobby') render();
 });
 
-/** Dernière époque et dernière énigme annoncées (écrans de transition, voir interlude.js). */
 const transition = {
   epoch: /** @type {string | null} */ (null),
   focused: /** @type {string | null} */ (null),
   story: false,
+  version: 0,
+  after: /** @type {Voice | null} */ (null),
+  alerts: /** @type {AlertVoice[]} */ ([]),
+  puzzleErrors: 0,
+  warned: false,
 };
 
+function cancelTransition() {
+  transition.version += 1;
+  closeInterlude();
+}
+
+socket.on('disconnect', () => {
+  cancelTransition();
+  stopNarration();
+});
+
 /**
- * Annonce un changement d'énigme : nouvelle époque en plein écran, sinon court chargement.
- * @param {string | null} focused
+ * Le bouton lance une écoute locale qui peut continuer après la fermeture de l'interlude.
+ * @param {(options: { text?: string, completion: number }) => Promise<void>} show
+ * @param {Voice} key
+ * @param {number} completion
  */
-function announce(focused) {
+function showTransition(show, key, completion) {
+  const text = NARRATION[key];
+  const closed = show({ text, completion });
+  if (text && key !== 'telegram') {
+    document
+      .querySelector('.interlude .il-row')
+      ?.prepend(h('button', { type: 'button', onclick: () => narrate(key) }, '🔊 Réécouter'));
+  }
+  return closed;
+}
+
+/**
+ * Annonce la résolution, puis le saut temporel si l'époque change.
+ * @param {string | null} focused
+ * @param {boolean} previousSolved
+ */
+async function announce(focused, previousSolved) {
   if (!focused || focused === transition.focused) return;
-  const first = transition.focused === null;
+  const previous = transition.focused;
+  const epoch = MODULE_EPOCHS[focused];
+  const newEpoch = epoch && epoch !== transition.epoch;
+  const after = /** @type {Voice} */ (`apres-${previous}`);
+  cancelTransition();
+  const version = transition.version;
   transition.focused = focused;
-  const epoch = MODULE_EPOCHS[focused] ?? null;
-  if (epoch && epoch !== transition.epoch) {
-    transition.epoch = epoch;
-    showEpoch(epoch);
-  } else if (!first && transition.story) {
-    // Seulement en mode histoire : en mode d'origine, un changement d'onglet n'est pas une résolution.
-    showNext(MODULE_NAMES[focused] ?? focused);
+  if (epoch) transition.epoch = epoch;
+  transition.after = transition.story && previousSolved && NARRATION[after] ? after : null;
+  transition.alerts = [];
+  transition.puzzleErrors = 0;
+  transition.warned = false;
+  if (state.view?.paused) return;
+
+  if (transition.story && previousSolved) {
+    const key = transition.after ?? /** @type {Voice} */ (focused);
+    await showTransition(
+      (options) => showNext(MODULE_NAMES[focused] ?? focused, options),
+      key,
+      NEXT_TRANSITION_MS,
+    );
+  }
+  if (newEpoch && version === transition.version) {
+    const key = /** @type {Voice} */ (`epoque-${epoch}`);
+    const call = {
+      agents: (state.lobby?.players ?? []).map((p) => ({ slot: p.slot, name: p.nickname })),
+      self: state.slot,
+    };
+    await showTransition(
+      (options) => showEpoch(epoch, { ...options, call }),
+      key,
+      EPOCH_TRANSITION_MS,
+    );
   }
 }
 
@@ -138,6 +200,7 @@ socket.on(EVENTS.PLAYER_VIEW, (payload) => {
   state.view = payload;
   if (payload.status === GAME_STATUS.PLAYING) {
     if (state.page !== 'game') {
+      stopNarration();
       state.errors = 0;
       state.over = null;
       moduleBoxes.clear(); // nouvelle partie : on repart de conteneurs vides
@@ -152,7 +215,10 @@ socket.on(EVENTS.PLAYER_VIEW, (payload) => {
     transition.story ||=
       modules.some((/** @type {any} */ m) => m.status === MODULE_STATUS.LOCKED) &&
       modules.filter((/** @type {any} */ m) => m.status === MODULE_STATUS.ACTIVE).length <= 1;
-    announce(payload.focusedModuleId ?? null);
+    const previousSolved = modules.some(
+      (/** @type {any} */ m) => m.id === transition.focused && m.status === MODULE_STATUS.SOLVED,
+    );
+    void announce(payload.focusedModuleId ?? null, previousSolved);
   }
   // Le serveur envoie l'état de l'équipe : il fait foi (reconnexion, autre téléphone).
   if (typeof payload.errors === 'number') state.errors = payload.errors;
@@ -162,7 +228,19 @@ socket.on(EVENTS.PLAYER_VIEW, (payload) => {
 });
 
 socket.on(EVENTS.GAME_TICK, ({ timeLeft }) => {
+  const crossed = state.timeLeft !== null && state.timeLeft >= 30 && timeLeft > 0 && timeLeft < 30;
   state.timeLeft = timeLeft;
+  if (
+    state.page === 'game' &&
+    transition.story &&
+    transition.focused &&
+    !transition.warned &&
+    crossed
+  ) {
+    transition.warned = true;
+    transition.alerts.push('trente-secondes');
+    render();
+  }
   const el = document.getElementById('timer');
   if (el) {
     el.textContent = formatTime(timeLeft);
@@ -170,9 +248,14 @@ socket.on(EVENTS.GAME_TICK, ({ timeLeft }) => {
   }
 });
 
-socket.on(EVENTS.MODULE_RESULT, ({ result }) => {
+socket.on(EVENTS.MODULE_RESULT, ({ moduleId, result }) => {
   if (result === 'error') {
     state.errors += 1;
+    if (state.page === 'game' && transition.story && moduleId === transition.focused) {
+      transition.puzzleErrors += 1;
+      if (transition.puzzleErrors === 1) transition.alerts.push('erreur');
+      if (transition.puzzleErrors === 2) transition.alerts.push('derniere-chance');
+    }
     vibrate([120, 60, 120]);
     sfx.error();
     toast('Erreur : instabilité temporelle', 'bad');
@@ -187,7 +270,7 @@ socket.on(EVENTS.MODULE_RESULT, ({ result }) => {
 });
 
 socket.on(EVENTS.GAME_PAUSED, ({ slot }) => {
-  closeInterlude(); // le bandeau de pause doit rester visible
+  cancelTransition(); // Le bandeau de pause doit rester visible.
   state.pause = `${slot} est déconnecté. Partie en pause.`;
   render();
 });
@@ -197,7 +280,8 @@ socket.on(EVENTS.GAME_RESUMED, () => {
 });
 
 socket.on(EVENTS.GAME_OVER, (payload) => {
-  closeInterlude();
+  cancelTransition();
+  stopNarration();
   state.over = payload;
   state.page = 'end';
   vibrate(payload.result === 'won' ? [60, 40, 60, 40, 200] : 400);
@@ -359,7 +443,7 @@ function lobbyPage() {
       h(
         'ul',
         { class: 'players' },
-        players.map((/** @type {any} */ p) =>
+        players.map((p) =>
           h(
             'li',
             { class: p.connected ? '' : 'off' },
@@ -377,7 +461,6 @@ function lobbyPage() {
         ? "Prêts. La partie se lance depuis l'écran commun."
         : "En attente d'au moins 2 joueurs.",
     ),
-    // Le lore en 30 secondes (voix), et en entier pour ceux qui veulent s'y plonger.
     h(
       'div',
       { class: 'card lore' },
@@ -398,14 +481,25 @@ function lobbyPage() {
   );
 }
 
+/** @param {Voice} key @param {string} label */
+function voiceMessage(key, label) {
+  return h(
+    'div',
+    {},
+    h('p', {}, NARRATION[key]),
+    h('button', { type: 'button', class: 'link-btn', onclick: () => narrate(key) }, `🔊 ${label}`),
+  );
+}
+
 function gamePage() {
   const payload = state.view;
   const focused = payload?.focusedModuleId ?? null;
-  // Époque : celle de l'énigme en cours (mode histoire), sinon du premier module qui en a une.
+  const story = transition.story;
   const epoch =
-    (focused && MODULE_EPOCHS[focused]) ||
+    (story ? transition.epoch : focused && MODULE_EPOCHS[focused]) ||
     ((payload?.modules ?? []).map((/** @type {any} */ m) => MODULE_EPOCHS[m.id]).find(Boolean) ??
       null);
+  const epochKey = /** @type {Voice} */ (`epoque-${epoch}`);
   const maxErrors = payload?.maxErrors ?? DEFAULT_RULES.maxErrors;
   const lamps = Array.from({ length: maxErrors }, (_, i) =>
     h('i', { class: i < state.errors ? 'on' : '' }),
@@ -436,8 +530,6 @@ function gamePage() {
   }
 
   const modules = payload?.modules ?? [];
-  // Mode histoire (calculé à la réception de player:view) : pas d'onglets, une progression.
-  const story = transition.story;
   const solvedCount = modules.filter(
     (/** @type {any} */ m) => m.status === MODULE_STATUS.SOLVED,
   ).length;
@@ -490,6 +582,7 @@ function gamePage() {
       { class: 'module-head' },
       h('h2', { class: 'module-title' }, focused ? (MODULE_NAMES[focused] ?? focused) : ''),
       focused &&
+        focused !== 'telegram' &&
         focused in NARRATION &&
         h(
           'button',
@@ -502,18 +595,35 @@ function gamePage() {
           '🔊',
         ),
     ),
-    epoch &&
-      `epoque-${epoch}` in NARRATION &&
+    !story &&
+      NARRATION[epochKey] &&
       h(
         'button',
         {
           type: 'button',
           class: 'link-btn',
-          onclick: () => narrate(/** @type {any} */ (`epoque-${epoch}`)),
+          onclick: () => narrate(epochKey),
         },
         '🔊 Briefing de l’époque',
       ),
     container,
+    story &&
+      (NARRATION[epochKey] || transition.after || transition.alerts.length > 0) &&
+      h(
+        'div',
+        { class: 'card lore' },
+        h(
+          'details',
+          {
+            id: 'relay-messages',
+            open: document.getElementById('relay-messages')?.hasAttribute('open'),
+          },
+          h('summary', {}, 'Messages de Kleïs'),
+          transition.after && voiceMessage(transition.after, 'Après la dernière énigme'),
+          NARRATION[epochKey] && voiceMessage(epochKey, 'Briefing de l’époque'),
+          transition.alerts.map((key) => voiceMessage(key, 'Réécouter l’alerte')),
+        ),
+      ),
   );
 }
 
@@ -531,6 +641,7 @@ function endPage() {
       `Temps joué : ${formatTime(over?.time ?? 0)} · Erreurs : ${over?.errors ?? state.errors}`,
     ),
     h('p', { class: 'note' }, "Regardez l'écran commun pour la suite."),
+    voiceMessage(won ? 'victoire' : 'defaite', 'Réécouter Kleïs'),
   );
 }
 

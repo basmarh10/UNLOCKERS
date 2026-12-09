@@ -4,7 +4,7 @@
  *
  * Léonard écrit à l'envers et en italien. Le lecteur voit la page du codex en écriture
  * miroir ; le traducteur a le lexique italien → français ; la légende relie les noms
- * français aux numéros des pièces de la machine (l'écran ne montre que des numéros) ;
+ * français aux pièces numérotées du croquis ;
  * l'opérateur actionne les pièces dans l'ordre. À 4 joueurs, une phrase piège s'ajoute.
  *
  * Ce fichier n'est JAMAIS envoyé au client : il contient la solution.
@@ -19,6 +19,7 @@ import { pick, shuffle } from '../kit/rng.js';
  * @property {string[]} sequence     pièces à actionner, dans l'ordre
  * @property {string | null} decoy   pièce de la phrase piège (« non toccare ») ou null
  * @property {number} progress       nombre de pièces déjà bien actionnées
+ * @property {{ part: number, revision: number, result: 'ok' | 'error' | 'solved' } | null} lastPress
  * @property {number} operatorIndex
  * @property {Slot} operator
  * @property {boolean} solved
@@ -90,6 +91,7 @@ const codex = {
       sequence,
       decoy,
       progress: 0,
+      lastPress: null,
       operatorIndex,
       operator: /** @type {Slot} */ (controllerAt(slots, operatorIndex)),
       solved: false,
@@ -120,21 +122,26 @@ const codex = {
       ];
     }
     if (slot === guide) {
-      view.legend = state.parts.map((id, i) => ({ number: i + 1, fr: PARTS[id].fr }));
+      view.legend = state.parts.map((id, i) => ({ id, number: i + 1, fr: PARTS[id].fr }));
     }
-    if (slot === operator) view.controls = { count: state.parts.length };
+    if (slot === operator) {
+      view.controls = { parts: state.parts, lastPress: state.lastPress ?? null };
+    }
     return view;
   },
 
   screenView(state) {
+    const active = state.sequence.slice(0, state.progress);
     return {
       parts: state.parts.map((id, i) => ({
+        id,
         number: i + 1,
-        active: state.sequence.slice(0, state.progress).includes(id),
+        active: active.includes(id),
       })),
       progress: state.progress,
       total: state.sequence.length,
       solved: state.solved,
+      lastPress: state.lastPress ?? null,
     };
   },
 
@@ -160,12 +167,12 @@ const codex = {
     ) {
       throw new Error('Pièce invalide');
     }
-    if (state.parts[a.part - 1] !== state.sequence[state.progress]) {
-      return { result: 'error', state: { ...state, progress: 0 } };
-    }
-    const progress = state.progress + 1;
+    const correct = state.parts[a.part - 1] === state.sequence[state.progress];
+    const progress = correct ? state.progress + 1 : 0;
     const solved = progress === state.sequence.length;
-    return { result: solved ? 'solved' : 'ok', state: { ...state, progress, solved } };
+    const result = correct ? (solved ? 'solved' : 'ok') : 'error';
+    const lastPress = { part: a.part, revision: (state.lastPress?.revision ?? 0) + 1, result };
+    return { result, state: { ...state, progress, solved, lastPress } };
   },
 };
 

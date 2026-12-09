@@ -43,12 +43,12 @@ const ENDINGS = {
   won: {
     title: 'ANOMALIE NEUTRALISÉE',
     color: '#6fae97',
-    text: 'Sur les flacons contaminés, une étiquette gravée avec une précision impossible en 1941, et une petite boussole sans aiguille : la signature du Cartographe.',
+    text: "Le noyau s'arrête et le compteur d'anomalies retombe à zéro. Shanghai, Florence, Néo-Paris : l'histoire reprend son cours. Le Directeur a disparu dans la ligne, mais on sait qui il est.",
   },
   lost: {
     title: 'LIGNE TEMPORELLE CORROMPUE',
     color: '#e0624f',
-    text: "Le sérum est arrivé à Nanjing. L'Unité 1644 en a fait une arme. Rapatriement d'urgence.",
+    text: "La ligne casse avant que le noyau soit arrêté. Le Cartographe a gagné cette manche. Rapatriement d'urgence.",
   },
 };
 

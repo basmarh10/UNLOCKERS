@@ -319,11 +319,15 @@ function renderTestScreen(view) {
       'lineBetween',
       'strokePoints',
       'fillCircle',
+      'setPosition',
+      'setAngle',
     ].map((method) => [method, vi.fn().mockReturnThis()]),
   );
   const addText = vi.fn((_x, _y, value, { fontSize }) => ({
     width: value.length * Number.parseInt(fontSize, 10) * 0.6,
     setOrigin: vi.fn().mockReturnThis(),
+    setAngle: vi.fn().mockReturnThis(),
+    setAlpha: vi.fn().mockReturnThis(),
     setScale: vi.fn(),
   }));
   const scene = {
@@ -412,6 +416,20 @@ describe('Rendu de la pharmacie', () => {
     ).toContain(location);
   });
 
+  it.each([2, 3, 4])('le dossier de la chambre 12 donne le contexte à %i joueurs', (n) => {
+    const slots = SLOTS.slice(0, n);
+    const state = pharmacy.setup({ slots, rng: createRng(7) });
+    const view = /** @type {import('./screen.js').ScreenView} */ (pharmacy.screenView(state));
+    const text = renderTestScreen(view)
+      .mock.calls.map(([, , value]) => value)
+      .join(' ');
+    for (const part of ['HÔPITAL XINHE', 'CONCESSION FRANÇAISE', 'Sérum de l’Aube', 'Kuroda']) {
+      expect(text).toContain(part);
+    }
+    expect(text).toContain('Unité 1644');
+    expect(text).toContain('flacons contaminés');
+  });
+
   it.each([2, 3, 4])(
     'place l’objectif au-dessus des autres textes de l’écran à %i joueurs',
     (n) => {
@@ -428,15 +446,17 @@ describe('Rendu de la pharmacie', () => {
       expect(style).not.toHaveProperty('wordWrap');
 
       const boxes = addText.mock.calls.map(([x, y, , { fontSize }], i) => {
-        const { width, setScale } = addText.mock.results[i].value;
+        const { width, setScale, setOrigin } = addText.mock.results[i].value;
         const scale = setScale.mock.calls[0]?.[0] ?? 1;
-        const halfWidth = (width * scale) / 2;
-        const halfHeight = (Number.parseInt(fontSize, 10) * scale) / 2;
+        // Origine du texte (0,5 par défaut ici ; les lignes du dossier sont alignées à gauche).
+        const [originX = 0.5, originY = originX] = setOrigin.mock.calls.at(-1) ?? [];
+        const w = width * scale;
+        const h = Number.parseInt(fontSize, 10) * scale;
         return {
-          left: x - halfWidth,
-          right: x + halfWidth,
-          top: y - halfHeight,
-          bottom: y + halfHeight,
+          left: x - w * originX,
+          right: x + w * (1 - originX),
+          top: y - h * originY,
+          bottom: y + h * (1 - originY),
         };
       });
       for (const [i, box] of boxes.entries()) {

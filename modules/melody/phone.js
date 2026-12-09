@@ -3,7 +3,7 @@
  * Énigme « La mélodie » (rendu téléphone, Alan). Contrat : `render(container, view, send)`.
  * Le son est généré par le navigateur (Web Audio) : aucun fichier.
  */
-import { PAD_FREQUENCIES, playPads, tone } from '../kit/audio.js';
+import { PAD_FREQUENCIES, playPads, whistleNote } from '../kit/audio.js';
 import { doc, h, mount } from '../kit/dom.js';
 import { roleCard } from '../kit/role.js';
 
@@ -27,7 +27,7 @@ export function render(container, view, send) {
     null,
     h(
       'button',
-      { type: 'button', class: 'btn primary', onclick: () => tone(PAD_FREQUENCIES[1], 0.2) },
+      { type: 'button', class: 'btn primary', onclick: () => whistleNote(PAD_FREQUENCIES[1], 0.3) },
       'Tester le son',
     ),
   );
@@ -105,7 +105,7 @@ export function render(container, view, send) {
               style: `color:${PAD_COLORS[pad]}`,
               disabled: composition.notes.length >= view.total,
               onclick: () => {
-                tone(PAD_FREQUENCIES[pad]);
+                whistleNote(PAD_FREQUENCIES[pad]);
                 composition.notes.push(pad);
                 again();
               },
