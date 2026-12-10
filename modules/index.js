@@ -10,6 +10,8 @@
  */
 import autopsyConfig from './autopsy/config.json' with { type: 'json' };
 import autopsyServer from './autopsy/server.js';
+import abacusConfig from './abacus/config.json' with { type: 'json' };
+import abacusServer from './abacus/server.js';
 import codexConfig from './codex/config.json' with { type: 'json' };
 import codexServer from './codex/server.js';
 import gearsConfig from './gears/config.json' with { type: 'json' };
@@ -26,6 +28,8 @@ import pharmacyConfig from './pharmacy/config.json' with { type: 'json' };
 import pharmacyServer from './pharmacy/server.js';
 import telegramConfig from './telegram/config.json' with { type: 'json' };
 import telegramServer from './telegram/server.js';
+import overrideConfig from './override/config.json' with { type: 'json' };
+import overrideServer from './override/server.js';
 import vaultConfig from './vault/config.json' with { type: 'json' };
 import vaultServer from './vault/server.js';
 
@@ -38,6 +42,7 @@ import vaultServer from './vault/server.js';
 export const modules = [
   { config: pharmacyConfig, server: pharmacyServer }, // Shanghai, pharmacie (Alan)
   { config: autopsyConfig, server: autopsyServer }, // Shanghai, autopsie (Alan)
+  { config: abacusConfig, server: abacusServer }, // Shanghai, boulier (Alan)
   { config: codexConfig, server: codexServer }, // Florence, codex miroir (Alan)
   { config: pigmentsConfig, server: pigmentsServer }, // Florence, pigments (Alan)
   { config: gearsConfig, server: gearsServer }, // Florence, engrenages (Alan)
@@ -45,5 +50,7 @@ export const modules = [
   { config: melodyConfig, server: melodyServer }, // Néo-Paris, mélodie (Alan)
   { config: hologramsConfig, server: hologramsServer }, // Néo-Paris, hologrammes (Alan)
   { config: telegramConfig, server: telegramServer }, // sans époque, hors mode histoire (Basma)
+  { config: overrideConfig, server: overrideServer }, // Final, ordres croisés (Alan)
+  // Deux finals possibles : le serveur en tire un au hasard (à trancher avec Basma).
   { config: vaultConfig, server: vaultServer }, // module final (les 3)
 ];

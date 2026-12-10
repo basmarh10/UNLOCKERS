@@ -204,7 +204,8 @@ describe('téléphones de mélody', () => {
       expect(card.className).toBe('role-card');
       expect(card.find('span', roles[i])).toBeDefined();
       expect(card.find('li', instructions[i])).toBeDefined();
-      expect(card.textContent).toContain(view.role === 'musician' ? 'chaque auditeur' : 'P2');
+      // L'indice « à qui parler » n'arrive qu'après un temps de réflexion (kit/role.js).
+      expect(card.textContent).toContain('à qui parler');
     });
   });
 

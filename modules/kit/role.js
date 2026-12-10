@@ -12,6 +12,10 @@
  *     talk: 'Le carnet a la recette, le lexique la traduit.',
  *   })
  *
+ * Retour du 10/12 : il faut que les joueurs réfléchissent avant d'avoir la réponse. Les étapes
+ * sont donc repliées (bouton « Comment faire ? »), et la ligne bleue « à qui parler » n'apparaît
+ * qu'après TALK_DELAY_MS sur ce rôle.
+ *
  * Le style est injecté une seule fois (pas d'import CSS : le module reste importable en Node).
  */
 import { h } from './dom.js';
@@ -28,6 +32,9 @@ const CSS = `
 .role-card .role-goal{margin:6px 0 0;font-weight:600;line-height:1.35}
 .role-card ol{margin:6px 0 0;padding-left:1.25em;line-height:1.4}
 .role-card .role-talk{margin:6px 0 0;font-size:.92rem;color:var(--jade,#6fae97)}
+.role-card .role-talk[data-locked]{color:var(--muted,#8f9c94);font-style:italic}
+.role-card .role-more{display:inline-block;margin:8px 0 0;min-height:36px;line-height:26px;padding:4px 12px;border-radius:8px;border:1px solid var(--brass,#c9a24a);
+  background:transparent;color:var(--brass,#c9a24a);font:inherit;font-size:.85rem;cursor:pointer}
 .role-card .role-warn{margin:6px 0 0;font-size:.92rem;color:#f0b25a}
 `;
 
@@ -42,6 +49,13 @@ function injectStyle() {
 
 /** Cartes repliées par le joueur, par rôle (gardé tant que la page est ouverte). */
 const folded = new Set();
+/** Rôles dont le joueur a ouvert les étapes. */
+const stepsOpen = new Set();
+/** Première apparition de chaque rôle, pour débloquer l'indice « à qui parler ». */
+const shownAt = new Map();
+
+/** Temps de réflexion avant l'indice « à qui parler » (45 s). */
+export const TALK_DELAY_MS = 45_000;
 
 /**
  * @param {{ role: string, goal: string, steps?: string[], talk?: string, warn?: string }} card
@@ -49,6 +63,61 @@ const folded = new Set();
  */
 export function roleCard({ role, goal, steps = [], talk, warn }) {
   injectStyle();
+  if (!shownAt.has(role)) shownAt.set(role, Date.now());
+  const waitMs = TALK_DELAY_MS - (Date.now() - shownAt.get(role));
+
+  // Étapes repliées : le joueur les ouvre s'il en a besoin.
+  const list =
+    steps.length > 0
+      ? h(
+          'ol',
+          { hidden: !stepsOpen.has(role) },
+          steps.map((step) => h('li', {}, step)),
+        )
+      : null;
+  const toggleSteps = () => {
+    if (stepsOpen.has(role)) stepsOpen.delete(role);
+    else stepsOpen.add(role);
+    list.hidden = !stepsOpen.has(role);
+    more.textContent = list.hidden ? 'Comment faire ?' : 'Masquer les étapes';
+  };
+  // Un span et pas un bouton : les boutons du téléphone restent ceux de l'énigme.
+  const more =
+    list &&
+    h(
+      'span',
+      {
+        class: 'role-more',
+        role: 'button',
+        tabindex: '0',
+        onclick: toggleSteps,
+        onkeydown: (/** @type {KeyboardEvent} */ e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggleSteps();
+          }
+        },
+      },
+      stepsOpen.has(role) ? 'Masquer les étapes' : 'Comment faire ?',
+    );
+
+  // « À qui parler » : caché tant que l'équipe n'a pas cherché un peu.
+  const talkLine =
+    talk &&
+    h(
+      'p',
+      { class: 'role-talk', 'data-locked': waitMs > 0 },
+      waitMs > 0
+        ? '🗣 Indice « à qui parler » dans un instant. Cherchez d’abord ensemble.'
+        : `🗣 ${talk}`,
+    );
+  if (talkLine && waitMs > 0) {
+    setTimeout(() => {
+      talkLine.removeAttribute('data-locked');
+      talkLine.textContent = `🗣 ${talk}`;
+    }, waitMs);
+  }
+
   const details = /** @type {HTMLDetailsElement} */ (
     h(
       'details',
@@ -61,13 +130,9 @@ export function roleCard({ role, goal, steps = [], talk, warn }) {
         h('span', { class: 'role-toggle', 'aria-hidden': 'true' }, 'consignes'),
       ),
       h('p', { class: 'role-goal' }, goal),
-      steps.length > 0 &&
-        h(
-          'ol',
-          {},
-          steps.map((step) => h('li', {}, step)),
-        ),
-      talk && h('p', { class: 'role-talk' }, `🗣 ${talk}`),
+      more,
+      list,
+      talkLine,
       warn && h('p', { class: 'role-warn' }, `⚠ ${warn}`),
     )
   );

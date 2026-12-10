@@ -1042,3 +1042,62 @@ La mélodie de Néo-Paris est celle que le Directeur sifflait au bureau. Les pad
 - **Autopsie** : la lanterne du gardien est un SVG (`modules/autopsy/assets/lantern.svg`), écran et téléphones refaits.
 - **Pharmacie** : écran et téléphones refaits, tests mis à jour.
 - **Coffre-fort** : voir la section 6.9.
+
+## 9. Ajouts du 10 décembre
+
+### 9.1 Le boulier (`modules/abacus/`)
+
+Troisième énigme de Shanghai, entre l'autopsie et Florence. Le laissez-passer de Gu Sanye ouvre le pavillon d'isolement ; dans le bureau du Dr Kuroda, un coffre s'ouvre avec un boulier. Le code est le numéro du lot de « Sérum de l'Aube », écrit dans un registre en chiffres de Suzhou (les chiffres des marchands de Shanghai, 〇 à 〩).
+
+Quatre pièces réparties avec `distribute` : le registre (Comptable), la table des chiffres (Interprète), le télégramme qui dit quelle ligne compte (Archiviste) et le boulier (Opérateur). À 2 joueurs : P1 registre et télégramme, P2 table et boulier.
+
+Le serveur tire un code de 4 chiffres (le premier jamais 0) et 4 lignes leurres, puis écrit chaque numéro en Suzhou :
+
+```js
+export function suzhou(digits) {
+  // Dans une suite de 1, 2 ou 3, les formes debout et couchées alternent.
+  let upright = false;
+  return digits
+    .map((digit) => {
+      const small = digit >= 1 && digit <= 3;
+      const lying = small && upright;
+      upright = small && !lying;
+      return lying ? LYING[digit - 1] : SUZHOU[digit];
+    })
+    .join('');
+}
+```
+
+Actions de l'opérateur : `{ type: 'set', rod, value }` règle une tige (jamais d'erreur), `{ type: 'pull' }` tire la poignée (code juste : `solved`, sinon `error`). Sur le téléphone, on touche directement les perles : la perle du haut vaut 5, celles du bas 1, une perle compte quand elle touche la barre. L'écran redessine le même boulier en direct.
+
+### 9.2 Les ordres croisés (`modules/override/`)
+
+Nouveau final. Quatre commandes (`dial` molette, `lever` levier, `button` bouton rouge, `sigil` cadran) réparties entre les joueurs. La consigne d'une commande de `slots[i]` s'affiche chez `slots[(i + 1) % n]` : personne n'a ses propres consignes. Trois phases avec de nouvelles cibles. `{ type: 'lock', control }` verrouille : valeur juste, voyant vert ; valeur fausse, une erreur et la phase repart de zéro.
+
+Les pièges du Cartographe sont tirés dans `setup` (1, 2 puis 3 par phase, jamais avant 20 s, au moins 15 s d'écart) et déclenchés par `tick`, qui compte les secondes de la phase :
+
+| Piège | Durée | Effet | Erreur ? |
+|---|---|---|---|
+| `fake` | 25 s | une consigne devient fausse, marquée ◈ | si on la suit |
+| `jam` | 8 s | un téléphone passe en neige | non |
+| `invert` | 10 s | molette ou cadran tourne à l'envers | non |
+| `fakeKleis` | 8 s | alerte « déverrouillez ! » avec un bouton « Obéir » | si on obéit |
+
+```js
+// Pendant une interférence, la commande visée tourne dans l'autre sens.
+function direction(state, control, dir) {
+  return state.trap?.type === 'invert' && state.trap.control === control ? -dir : dir;
+}
+```
+
+Quand un nouveau piège apparaît, `screen.js` joue une réplique du Cartographe (`assets/cartographe-1..3.mp3`, voix du Directeur trafiquée) ou la fausse Kleïs (`assets/fausse-kleis.mp3`). L'ancien coffre-fort reste enregistré : tant qu'il est aussi `isFinal`, le serveur tire l'un des deux au hasard.
+
+### 9.3 Carte de rôle moins bavarde (`modules/kit/role.js`)
+
+Pour laisser l'équipe réfléchir : l'objectif reste affiché, les étapes sont repliées derrière « Comment faire ? », et la ligne « à qui parler » n'apparaît qu'après `TALK_DELAY_MS` (45 s) sur ce rôle. Le compteur part de la première apparition du rôle et survit aux rafraîchissements de la vue.
+
+### 9.4 Voix et appel
+
+- Nouvelles voix de Kleïs : `apres-autopsy` (raccourcie), `abacus`, `apres-abacus` (reprend la poudre bleue et le saut vers Florence) et `override`.
+- L'appel sur l'écran commun est plus petit et centré, avec un fond moins sombre, pour qu'on voie encore le décor (`screen/src/narrator.js`, `modules/kit/call.js`).
+- La démo joue le boulier et le nouveau final (le coup suivant est recalculé à chaque tour, car les pièges changent la donne).

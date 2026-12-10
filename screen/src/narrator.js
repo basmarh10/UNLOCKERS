@@ -108,7 +108,11 @@ function buildSubtitle() {
     }
     .relay-subtitle p { max-width: 70rem; margin: 0 auto; }
     .relay-subtitle small { color: #c9a24a; font-size: 12px; }
-    .relay-call { position: fixed; inset: 4vh 4vw 14vh; z-index: 40; }
+    /* Appel plus petit et centré : on voit encore le décor derrière. */
+    .relay-call {
+      position: fixed; z-index: 40; top: 8vh; left: 50%; transform: translateX(-50%);
+      width: min(880px, 72vw); height: 60vh;
+    }
   `;
   document.head.append(style);
 

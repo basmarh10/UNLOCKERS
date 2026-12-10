@@ -435,6 +435,9 @@ function wrongTurn([slot, action], offset) {
       return [slot, { ...action, body: (action.body % 5) + 1 }];
     case 'press':
       return [slot, { ...action, part: ((action.part + offset) % 6) + 1 }];
+    case 'set':
+      // Boulier : tirer la poignée sans l'avoir réglé (le code ne commence jamais par 0).
+      return [slot, { type: 'pull' }];
     default:
       throw new Error('Action de démonstration inconnue');
   }
@@ -629,8 +632,11 @@ async function playPuzzle(puzzle, slots, rng, index, total, lose) {
         const correct = solve(id, state, slots)[0];
         turn = correct && wrongTurn(correct, mistakes - 1);
         mistakes -= 1;
+      } else if (id === 'override') {
+        // Final : on recalcule à chaque coup, car les pièges changent la donne en cours de route.
+        turn = solve(id, state, slots)[0];
       } else {
-        turns ??= isFinal ? vaultTurns(state, slots) : solve(id, state, slots);
+        turns ??= id === 'vault' ? vaultTurns(state, slots) : solve(id, state, slots);
         turn = turns.shift();
       }
       if (turn) {
@@ -710,7 +716,7 @@ async function start(automatic) {
     ...Object.keys(EPOCHS).flatMap((epoch) =>
       compatible.filter(({ config }) => !config.isFinal && MODULE_EPOCHS[config.id] === epoch),
     ),
-    ...compatible.filter(({ config }) => config.id === 'vault'),
+    ...compatible.filter(({ config }) => config.isFinal),
   ];
   const rng = createRng(Math.floor(Math.random() * 2 ** 32));
   const lose = field('end').value === 'lose';
