@@ -32,9 +32,9 @@ const PLACES = Object.freeze({
 
 const CSS = `
 .call{position:relative;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;
-  background:#070b0a;color:#efe6d0;font-family:var(--f-body,system-ui,sans-serif);overflow:hidden;
+  background:rgba(7,11,10,.72);color:#efe6d0;font-family:var(--f-body,system-ui,sans-serif);overflow:hidden;
   border:1px solid rgba(201,162,74,.45);box-shadow:0 20px 60px rgba(0,0,0,.6)}
-.call-bg{position:absolute;inset:-20px;background:#0b1110 center/cover no-repeat;filter:blur(6px) brightness(.35) saturate(.8)}
+.call-bg{position:absolute;inset:-20px;background:#0b1110 center/cover no-repeat;filter:blur(2px) brightness(.6) saturate(.9)}
 .call > *:not(.call-bg){position:relative}
 .call-bar{display:flex;align-items:center;gap:10px;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#c9a24a}
 .call-bar .call-rec{width:9px;height:9px;border-radius:50%;background:#e0504a;box-shadow:0 0 8px #e0504a;animation:call-blink 1.2s infinite}

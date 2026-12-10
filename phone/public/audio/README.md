@@ -8,6 +8,11 @@ Le Directeur (scène après les hologrammes) : `directeur-h.mp3` avec la voix
 `UBXZKOKbt62aLQHhc1Jm`, stabilité 0,5, accélérée x1,1. `directeur-f.mp3` avec la voix
 Harmonie (`obmcfXCePmPgsNsLIWIj`), mêmes réglages.
 
+Le Cartographe (pièges du final, `modules/override/assets/cartographe-*.mp3`) : voix du
+Directeur, puis `ffmpeg -filter:a "asetrate=44100*0.9,aresample=44100,atempo=1.2,aecho=0.8:0.7:20:0.35"`.
+La fausse Kleïs (`fausse-kleis.mp3`) : Victoria, puis
+`ffmpeg -filter:a "atempo=1.2,acrusher=bits=6:mix=0.35,aecho=0.8:0.6:25:0.3"` pour qu'on l'entende trafiquée.
+
 Les MP3 portent le nom de leur clé, par exemple `agence.mp3`, `apres-pharmacy.mp3`
 et `victoire.mp3`. Les textes sans balises sont dans
 [`docs/outils/narration-relais.json`](../../../docs/outils/narration-relais.json).

@@ -18,7 +18,11 @@ export const NARRATION = Object.freeze({
   autopsy:
     "On est à la morgue. Plusieurs corps sont arrivés cette nuit, et Gu Sanye est sous l'un de ces draps. Vous voyez la lumière qui bouge, là-bas ? C'est le gardien, avec sa lanterne. S'il voit un drap soulevé, on est grillés. Soulevez, regardez, reposez. Et dites-vous tout ce que vous voyez.",
   'apres-autopsy':
-    "C'est lui. Fouillez la doublure de sa veste. Un laissez-passer pour le pavillon d'isolement, signé Dr Kuroda. Et sous ses ongles, une poudre bleue. Grattez-en un peu, je lance l'analyse. Alors là. Du bleu outremer, broyé à l'huile de noix. Une recette des ateliers de Florence, vers 1500. Ce pigment n'a rien à faire à Shanghai. Le fournisseur de Gu Sanye est passé par Florence avant de venir ici. Et à cette époque, un seul atelier faisait ce mélange : celui de Léonard de Vinci. Accrochez-vous. Saut temporel dans trois, deux, un.",
+    "C'est lui. Fouillez la doublure de sa veste. Un laissez-passer pour le pavillon d'isolement, signé Dr Kuroda. Et sous ses ongles, une poudre bleue. Gardez-en un peu, on l'analysera plus tard. Le bureau de Kuroda est au bout du pavillon. S'il a gardé une trace du sérum, c'est là. Allez-y.",
+  abacus:
+    "Le bureau de Kuroda. Un coffre, et sur la porte, un boulier. Le code, c'est le numéro du lot de sérum envoyé à Nankin. Il est dans le registre, mais écrit en chiffres de marchands. L'un de vous sait quelle ligne compte, un autre sait lire ces chiffres. Parlez-vous, réglez le boulier, et tirez la poignée.",
+  'apres-abacus':
+    "Ouvert ! Le lot de sérum est là, entier. Il ne partira jamais pour Nankin. Maintenant, la poudre bleue. Je lance l'analyse. Alors là. Du bleu outremer, broyé à l'huile de noix. Une recette des ateliers de Florence, vers 1500. Ce pigment n'a rien à faire à Shanghai. Le fournisseur de Gu Sanye est passé par Florence avant de venir ici. Et à cette époque, un seul atelier faisait ce mélange : celui de Léonard de Vinci. Accrochez-vous. Saut temporel dans trois, deux, un.",
   telegram:
     'Un télégramme chiffré était cousu dans la doublure du parrain. Décodez-le pour savoir où partira le sérum.',
   'epoque-florence-1503':
@@ -55,6 +59,8 @@ export const NARRATION = Object.freeze({
     "Bonsoir, agents. Bonsoir, Kleïs. Tu aurais mieux fait d'écouter ta hiérarchie. Vous croyez protéger la trame temporelle. Elle n'a rien de sacré. Elle a simplement été écrite par d'autres, avant moi. Le sérum, je le vendais à l'Unité 1644. La machine volante, à César Borgia. Chaque tyran que j'aide me doit sa victoire. Et dans quelques siècles, toutes ces dettes arrivent au même endroit : chez moi. Qui tient le passé tient l'avenir. Machiavel l'avait compris : mieux vaut être craint qu'aimé. Mais assez parlé. Le noyau est lancé. Dans quelques minutes, chaque époque recevra mon cadeau, la trame sera la mienne, et votre Agence n'aura jamais existé. Adieu, agents.",
   vault:
     "Il ne bluffe pas, le compteur d'anomalies s'affole ! Tout part du coffre au fond de la salle ! Dernier verrou : chacun tourne son anneau, mais c'est un autre qui connaît votre symbole, et il ne peut que vous le décrire avec des mots. Parlez ! Quand vous êtes prêts, maintenez tous ensemble. Tous. En même temps !",
+  override:
+    "Il ne bluffe pas, le compteur d'anomalies s'affole ! Le noyau est dans son coffre, au fond de la salle. Quatre commandes, et vos consignes sont croisées : chacun a sur son écran les ordres d'un autre. Lisez-les à voix haute ! Et attention. Il est encore dans le système, il va essayer de vous piéger. Tout ce qui vient de lui porte sa marque : un losange. Ce losange, vous ne lui obéissez pas. Jamais.",
   victoire:
     "Le coffre s'ouvre Le noyau s'arrête. Le compteur redescend... cent... dix... zéro. Zéro ! Aucun de ses cadeaux n'arrivera. Toutes les branches se referment. Shanghai, Florence, Néo-Paris : la trame est intacte. Merci. Vraiment. Le Directeur a disparu dans la ligne temporelle. Mais maintenant, on connaît son visage. Et la prochaine fois... c'est nous qui le traquons.",
   defaite:
