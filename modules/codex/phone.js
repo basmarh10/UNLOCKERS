@@ -31,7 +31,7 @@ const CSS = `
 .cx-notebook{padding-left:44px;background:
   linear-gradient(90deg,transparent 32px,rgba(179,54,43,.55) 32px 34px,transparent 34px),#f1e6c9}
 .cx-notebook::before{content:'';position:absolute;left:8px;top:10px;bottom:10px;width:14px;
-  background:radial-gradient(circle,#17221f 4px,transparent 5px) 0 0/14px 38px repeat-y}
+  background:radial-gradient(circle,var(--panel) 4px,transparent 5px) 0 0/14px 38px repeat-y}
 .cx-lex{list-style:none;margin:0;padding:0}
 .cx-lex li{display:flex;align-items:baseline;gap:6px;height:38px;padding-top:8px;font-size:1.08rem;
   border-bottom:1px solid rgba(70,90,120,.3)}
@@ -46,13 +46,13 @@ const CSS = `
 .cx-num{position:absolute;top:6px;left:6px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
   border:2px solid #3b2412;background:#f6ecd4;color:#3b2412;font-style:italic;font-weight:700;font-size:1.05rem;
   box-shadow:1px -1px 0 0 rgba(59,36,18,.35)}
-.cx-ctrl{display:grid;gap:12px;padding:14px;border-radius:12px;border:1px solid var(--brass,#c9a24a);
-  background:linear-gradient(180deg,#2a1f16,#1b1510)}
+.cx-ctrl{display:grid;gap:12px;padding:14px;border-radius:12px;border:1px solid var(--brass);
+  background:linear-gradient(180deg,var(--panel-2),var(--ink))}
 .cx-ctrl-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.cx-ctrl-head .who{margin:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;color:var(--brass,#c9a24a)}
+.cx-ctrl-head .who{margin:0;font-size:.78rem;text-transform:uppercase;letter-spacing:.12em;color:var(--brass)}
 .cx-drops{display:flex;gap:7px;margin:0}
-.cx-drops i{width:14px;height:14px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid var(--brass,#c9a24a)}
-.cx-drops i.on{background:var(--brass,#c9a24a)}
+.cx-drops i{width:14px;height:14px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid var(--brass)}
+.cx-drops i.on{background:var(--brass)}
 .cx-pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .cx-btn{position:relative;overflow:hidden;font:inherit;min-height:124px;padding:10px 6px 6px;border-radius:10px;cursor:pointer;
   border:2px solid #6b4a2a;background:radial-gradient(circle at 50% 40%,#f6ecd4,#e6d3a8);color:#3b2412;
@@ -61,19 +61,19 @@ const CSS = `
 .cx-btn svg{width:96px;height:82px;pointer-events:none}
 .cx-btn .cx-num{width:38px;height:38px;font-size:1.35rem;top:6px;left:6px}
 .cx-btn:active,.cx-btn.cx-sent{transform:translateY(3px);box-shadow:0 1px 0 #4a3420}
-.cx-btn:focus-visible{outline:3px solid var(--brass,#c9a24a);outline-offset:2px}
+.cx-btn:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 .cx-btn:disabled{opacity:.55;cursor:default}
 .cx-btn.cx-sent::after{content:'';position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;
-  background:rgba(201,162,74,.5);animation:cx-ripple .5s ease-out forwards}
-.cx-btn.cx-ok{border-color:#4f8a6b;box-shadow:0 4px 0 #2f5a44,0 0 0 3px rgba(111,174,151,.55)}
+  background:color-mix(in srgb,var(--brass) 50%,transparent);animation:cx-ripple .5s ease-out forwards}
+.cx-btn.cx-ok{border-color:var(--jade);box-shadow:0 4px 0 var(--panel-2),0 0 0 3px color-mix(in srgb,var(--jade) 55%,transparent)}
 .cx-btn.cx-ok .cx-num{background:#3b2412;color:#f6ecd4}
 .cx-btn.cx-ok svg{animation:cx-wiggle .6s ease-out}
-.cx-btn.cx-err{border-color:#b3362b;animation:cx-shake .4s}
+.cx-btn.cx-err{border-color:var(--lacquer);animation:cx-shake .4s}
 .cx-btn.cx-err::before{content:'';position:absolute;right:10px;bottom:10px;width:46px;height:40px;
   border-radius:58% 42% 55% 45%/50% 60% 40% 50%;background:#2a160a;opacity:.85;
   box-shadow:-22px -8px 0 -14px #2a160a,10px -30px 0 -16px #2a160a;animation:cx-blot .3s ease-out}
 .cx-status{margin:0;min-height:1.4em;text-align:center;font-weight:600}
-.cx-status.ok{color:var(--jade,#6fae97)}.cx-status.err{color:#f08a7a}.cx-status.win{color:var(--brass,#c9a24a)}
+.cx-status.ok{color:var(--jade)}.cx-status.err{color:#f08a7a}.cx-status.win{color:var(--brass)}
 @keyframes cx-ripple{to{width:260px;height:260px;opacity:0}}
 @keyframes cx-wiggle{30%{transform:rotate(-8deg) scale(1.08)}60%{transform:rotate(6deg)}}
 @keyframes cx-shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}

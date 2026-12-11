@@ -197,7 +197,7 @@
   padding: 5px 10px;
   color: var(--brass);
   border-bottom: 1px solid var(--line);
-  background: #0a110f;
+  background: var(--ink);
 }
 
 .demo-phone-role {
@@ -252,7 +252,7 @@
   flex: 0 0 var(--demo-journal-height);
   padding: 5px 8px;
   border-block: 1px solid var(--line);
-  background: #0a110f;
+  background: var(--ink);
 }
 
 .demo-journal ol {
@@ -327,7 +327,7 @@
   overflow: auto;
   border-radius: 5px;
   color: var(--paper);
-  background: #101916f5;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
   pointer-events: auto;
 }
 
@@ -335,7 +335,12 @@
   height: 100%;
   justify-content: end;
   background:
-    linear-gradient(180deg, #0b100f15, #0b100fdd 60%, #0b100f),
+    linear-gradient(
+      180deg,
+      transparent,
+      color-mix(in srgb, var(--ink) 85%, transparent) 60%,
+      var(--ink)
+    ),
     var(--epoch-image) center / cover;
 }
 
@@ -356,13 +361,6 @@
   font-family: var(--f-display);
   font-size: clamp(1.05rem, 3vw, 2.5rem);
   line-height: 1.1;
-}
-
-.demo-transition-panel .demo-voice-text {
-  min-height: 0;
-  max-width: 58ch;
-  overflow: auto;
-  font-size: clamp(0.8rem, 1.4vw, 1rem);
 }
 
 .demo-transition-panel .btn {

@@ -23,7 +23,7 @@ import { h } from './dom.js';
 const STYLE_ID = 'kit-role-style';
 const CSS = `
 .role-card{margin:0 0 12px;padding:10px 12px;border:1px solid var(--brass,#c9a24a);border-radius:10px;
-  background:linear-gradient(180deg,rgba(201,162,74,.16),rgba(201,162,74,.05));color:var(--fg,#e4ddcc)}
+  background:linear-gradient(180deg,color-mix(in srgb,var(--brass) 16%,transparent),color-mix(in srgb,var(--brass) 5%,transparent));color:var(--fg,#e4ddcc)}
 .role-card summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:8px}
 .role-card summary::-webkit-details-marker{display:none}
 .role-card .role-label{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#8f9c94)}

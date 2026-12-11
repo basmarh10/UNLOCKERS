@@ -12,8 +12,7 @@
  *   call.speak('relais');   // anime le panneau qui parle ('relais', 'directeur' ou null)
  *   call.close();
  *
- * Les portraits sont des images générées par Codex (modules/kit/call-art) ; les pseudos
- * passent par textContent. Le style est injecté une seule fois, comme modules/kit/role.js.
+ * Les portraits se trouvent dans modules/kit/call-art. Les pseudos passent par textContent.
  */
 
 const STYLE_ID = 'kit-call-style';
@@ -32,26 +31,27 @@ const PLACES = Object.freeze({
 
 const CSS = `
 .call{position:relative;display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:14px;
-  background:rgba(7,11,10,.72);color:#efe6d0;font-family:var(--f-body,system-ui,sans-serif);overflow:hidden;
-  border:1px solid rgba(201,162,74,.45);box-shadow:0 20px 60px rgba(0,0,0,.6)}
-.call-bg{position:absolute;inset:-20px;background:#0b1110 center/cover no-repeat;filter:blur(2px) brightness(.6) saturate(.9)}
+  --call-accent:var(--brass,#c9a24a);--call-jade:var(--jade,#6fae97);
+  background:color-mix(in srgb,var(--ink,#0f1716) 72%,transparent);color:#efe6d0;font-family:var(--f-body,system-ui,sans-serif);overflow:hidden;
+  border:1px solid color-mix(in srgb,var(--call-accent) 45%,transparent);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.call-bg{position:absolute;inset:-20px;background:var(--ink,#0f1716) center/cover no-repeat;filter:blur(2px) brightness(.6) saturate(.9)}
 .call > *:not(.call-bg){position:relative}
-.call-bar{display:flex;align-items:center;gap:10px;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:#c9a24a}
+.call-bar{display:flex;align-items:center;gap:10px;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--call-accent)}
 .call-bar .call-rec{width:9px;height:9px;border-radius:50%;background:#e0504a;box-shadow:0 0 8px #e0504a;animation:call-blink 1.2s infinite}
 .call-bar .call-place{margin-left:auto;color:#d9cfb6}
 .call-bar .call-clock{font-variant-numeric:tabular-nums;color:#d9cfb6}
 .call-grid{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;grid-template-rows:minmax(0,1fr);gap:10px;min-height:0;flex:1 1 auto}
 .call-tile{position:relative;display:flex;flex-direction:column;justify-content:flex-end;border-radius:10px;overflow:hidden;
-  background:linear-gradient(180deg,rgba(20,30,28,.55),rgba(5,8,7,.9));border:1px solid rgba(239,230,208,.12);min-height:0}
+  background:linear-gradient(180deg,var(--panel,#17221f),var(--ink,#0f1716));border:1px solid rgba(239,230,208,.12);min-height:0}
 .call-portrait{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
 .call-tile .call-name{position:relative;display:flex;align-items:center;gap:6px;margin:6px;padding:4px 8px;border-radius:6px;
   background:rgba(0,0,0,.62);font-size:.82rem;align-self:flex-start;max-width:calc(100% - 12px)}
-.call-tile .call-name b{color:#c9a24a;font-weight:700}
+.call-tile .call-name b{color:var(--call-accent);font-weight:700}
 .call-tile .call-name span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.call-tile.is-self{border-color:rgba(111,174,151,.8)}
-.call-tile.is-self .call-name::after{content:'Toi';margin-left:4px;padding:0 5px;border-radius:4px;background:#6fae97;color:#08100d;font-size:.7rem;font-weight:700}
-.call-tile.is-relay{border-color:rgba(201,162,74,.7);flex:1.25}
-.call-tile.is-speaking{box-shadow:0 0 0 2px #c9a24a,0 0 26px rgba(201,162,74,.55)}
+.call-tile.is-self{border-color:color-mix(in srgb,var(--call-jade) 80%,transparent)}
+.call-tile.is-self .call-name::after{content:'Toi';margin-left:4px;padding:0 5px;border-radius:4px;background:var(--call-jade);color:#08100d;font-size:.7rem;font-weight:700}
+.call-tile.is-relay{border-color:color-mix(in srgb,var(--call-accent) 70%,transparent);flex:1.25}
+.call-tile.is-speaking{box-shadow:0 0 0 2px var(--call-accent),0 0 26px color-mix(in srgb,var(--call-accent) 55%,transparent)}
 .call-tile.is-director{border-color:rgba(224,80,74,.6)}
 .call-tile.is-director .call-portrait{animation:call-glitch 2.4s steps(1) infinite}
 .call-tile.is-director.is-speaking{box-shadow:0 0 0 2px #e0504a,0 0 30px rgba(224,80,74,.6)}
@@ -59,7 +59,7 @@ const CSS = `
 .call-tile.is-speaking .call-wave{opacity:1}
 .call-wave i{width:3px;height:30%;background:currentColor;border-radius:2px;animation:call-wave .9s ease-in-out infinite}
 .call-wave i:nth-child(2){animation-delay:.15s}.call-wave i:nth-child(3){animation-delay:.3s}.call-wave i:nth-child(4){animation-delay:.45s}
-.call-tile.is-relay .call-wave{color:#c9a24a}.call-tile.is-director .call-wave{color:#e0504a}
+.call-tile.is-relay .call-wave{color:var(--call-accent)}.call-tile.is-director .call-wave{color:#e0504a}
 .call-foot{flex:none;font-size:.75rem;color:#9faea6;letter-spacing:.06em}
 .call.is-compact{padding:10px;gap:8px}
 .call.is-compact .call-grid{grid-auto-flow:row;grid-template-columns:1fr 1fr;grid-template-rows:none}
@@ -129,6 +129,7 @@ function tileEl({ cls, look, tag, name }) {
  * Crée l'écran d'appel.
  * @param {{
  *   epoch?: string | null,
+ *   accent?: string,
  *   agents: Array<{ slot: string, name?: string }>,
  *   self?: string | null,
  *   compact?: boolean,
@@ -138,6 +139,7 @@ function tileEl({ cls, look, tag, name }) {
  */
 export function callScreen({
   epoch = null,
+  accent,
   agents,
   self = null,
   compact = false,
@@ -148,6 +150,7 @@ export function callScreen({
   const document = globalThis.document;
   const el = document.createElement('section');
   el.className = `call${compact ? ' is-compact' : ''}`;
+  if (accent) el.style.setProperty('--call-accent', accent);
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Appel en cours avec Kleïs');
 

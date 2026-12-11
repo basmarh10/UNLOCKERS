@@ -19,6 +19,24 @@
   --f-han: 'Noto Serif SC', 'Microsoft YaHei', 'PingFang SC', serif;
   color-scheme: dark;
 }
+:root[data-epoch='florence-1503'] {
+  --ink: #16100b;
+  --panel: #241a12;
+  --panel-2: #2e2118;
+  --line: #4a3626;
+  --brass: #d08a4f;
+  --jade: #6b8fc9;
+  --lacquer: #a63d2a;
+}
+:root[data-epoch='neo-paris-2087'] {
+  --ink: #070a14;
+  --panel: #0f1424;
+  --panel-2: #161d33;
+  --line: #26304f;
+  --brass: #3ef0ff;
+  --jade: #ff3ea5;
+  --lacquer: #ff3e5e;
+}
 * {
   box-sizing: border-box;
 }
@@ -26,7 +44,8 @@ html,
 body {
   margin: 0;
   min-height: 100%;
-  background: var(--ink);
+  background-color: var(--ink);
+  transition: background-color 300ms ease;
   color: var(--fg);
   font-family: var(--f-body);
   font-size: 16px;
@@ -35,6 +54,37 @@ body {
 }
 [hidden] {
   display: none !important;
+}
+.voice-caption {
+  align-self: center;
+  flex-shrink: 0;
+  width: min(100%, 54rem);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(8, 12, 16, 0.86);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  line-height: 1.35;
+  text-align: center;
+  overflow: auto;
+}
+.voice-caption small {
+  display: block;
+  color: var(--brass);
+  font-weight: 600;
+}
+.voice-caption p {
+  margin: 0;
+  font-size: clamp(1.25rem, 5.5vw, 1.625rem);
+  overflow-wrap: anywhere;
+}
+.voice-caption.is-floating {
+  position: fixed;
+  z-index: 49;
+  inset: auto 16px max(16px, env(safe-area-inset-bottom));
+  width: min(calc(100% - 32px), 30rem);
+  margin-inline: auto;
+  pointer-events: none;
 }
 .app {
   max-width: 480px;
@@ -60,6 +110,10 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    transition: none;
+  }
   .app.shake {
     animation: none;
   }
@@ -243,7 +297,7 @@ body {
   margin: 0;
   padding: 10px;
   border-radius: 8px;
-  background: #3a2c12;
+  background: color-mix(in srgb, var(--brass) 22%, var(--ink));
   color: var(--brass);
 }
 .tabs {
@@ -419,7 +473,7 @@ body {
 }
 .chip[aria-pressed='true'] {
   border-color: var(--brass);
-  background: #2c2614;
+  background: color-mix(in srgb, var(--brass) 18%, var(--ink));
   color: var(--brass);
 }
 
@@ -569,7 +623,7 @@ body {
   margin: 0;
   padding: 12px;
   border-radius: 8px;
-  background: #1d3a31;
+  background: color-mix(in srgb, var(--jade) 24%, var(--ink));
   color: var(--paper);
   text-align: center;
 }

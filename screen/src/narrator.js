@@ -2,9 +2,11 @@
 import { NARRATION } from '../../phone/src/narration.js';
 import { getNarrationAudio, onNarrationAudioChange, setAmbientDucked } from './audio.js';
 import { callScreen } from '../../modules/kit/call.js';
+import { followCaptions, showCaption } from '../../modules/kit/captions.js';
+import { themeFor } from './epochTheme.js';
 
 /** @typedef {keyof typeof NARRATION} Voice */
-/** @typedef {{ key: Voice, story: boolean }} Cue */
+/** @typedef {{ key: Voice, story: boolean, epoch: string | null }} Cue */
 
 /** @type {Record<string, string>} */
 const files = import.meta.glob('../../phone/public/audio/*.mp3', {
@@ -41,7 +43,7 @@ export function setCallContext(players, epoch) {
   callContext.agents = players
     .filter((p) => p.connected !== false)
     .map((p) => ({ slot: p.slot, name: p.nickname }));
-  if (epoch) callContext.epoch = epoch;
+  if (epoch !== undefined) callContext.epoch = epoch;
 }
 
 /** @param {string} key */
@@ -50,23 +52,29 @@ const isDirectorVoice = (key) => key === 'apres-holograms' || key.startsWith('di
 /** @type {string | null} */
 let callScene = null;
 
-/** Affiche, met à jour ou ferme l'écran d'appel selon la voix en cours. @param {string | null} key */
-function updateCall(key) {
-  if (!key || !isCallVoice(key)) {
+/** @param {Voice} key */
+function voiceEpoch(key) {
+  if (key === 'agence') return null;
+  return key.startsWith('epoque-') ? key.slice(7) : callContext.epoch;
+}
+
+/** @param {Cue | null} cue */
+function updateCall(cue) {
+  if (!cue || !isCallVoice(cue.key)) {
     call?.close();
     call = null;
     callScene = null;
     return;
   }
+  const { key, epoch } = cue;
   const director = isDirectorVoice(key);
-  const epoch =
-    key === 'agence' ? null : key.startsWith('epoque-') ? key.slice(7) : callContext.epoch;
   // Une même scène (intro puis époque, ou révélation puis Directeur) garde le même appel.
   const scene = `${director ? 'directeur' : 'relais'}:${epoch ?? 'agence'}`;
   if (!call || scene !== callScene) {
     call?.close();
     call = callScreen({
       epoch,
+      accent: themeFor(epoch).accentCss,
       agents: callContext.agents,
       director,
       title: director ? 'Intrusion sur la ligne' : undefined,
@@ -89,6 +97,10 @@ let paused = false;
 let subtitle;
 /** @type {HTMLParagraphElement | undefined} */
 let subtitleText;
+/** @type {HTMLElement | undefined} */
+let subtitleName;
+/** @type {(() => void) | undefined} */
+let stopCaptions;
 
 function buildSubtitle() {
   const style = document.createElement('style');
@@ -99,15 +111,19 @@ function buildSubtitle() {
     }
     body:has(.relay-subtitle:not([hidden])) #app { overflow: hidden; }
     .relay-subtitle {
-      padding: 8px 16px;
-      border-top: 1px solid #3c3828;
-      background: #0b0f0e;
+      width: min(54rem, calc(100% - 32px));
+      margin: 0 auto 16px;
+      padding: 10px 24px;
+      border-radius: 14px;
+      background: rgba(8, 12, 16, .86);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
       color: #e8dcc0;
-      font: 15px/1.35 'IBM Plex Sans', 'Segoe UI', sans-serif;
+      font: 28px/1.35 'IBM Plex Sans', 'Segoe UI', sans-serif;
       text-align: center;
     }
-    .relay-subtitle p { max-width: 70rem; margin: 0 auto; }
-    .relay-subtitle small { color: #c9a24a; font-size: 12px; }
+    .relay-subtitle p { min-height: 2.7em; margin: 0; overflow-wrap: anywhere; }
+    .relay-subtitle small { display: block; font-size: 14px; }
+    .relay-subtitle .relay-name { color: var(--relay-accent); font-weight: 600; }
     /* Appel plus petit et centré : on voit encore le décor derrière. */
     .relay-call {
       position: fixed; z-index: 40; top: 8vh; left: 50%; transform: translateX(-50%);
@@ -119,20 +135,28 @@ function buildSubtitle() {
   // Le bandeau a sa propre place sous le canvas et suit la voix jusque sur la scène Fin.
   subtitle = document.createElement('footer');
   subtitle.className = 'relay-subtitle';
+  subtitleName = document.createElement('small');
+  subtitleName.className = 'relay-name';
   subtitleText = document.createElement('p');
   const hint = document.createElement('small');
   hint.textContent = 'Espace : passer la voix';
-  subtitle.append(subtitleText, hint);
+  subtitle.append(subtitleName, subtitleText, hint);
   document.body.append(subtitle);
 }
 
-/** @param {string} text */
-function showSubtitle(text) {
-  setAmbientDucked(Boolean(text));
-  if (text && !subtitle) buildSubtitle();
-  if (subtitle && subtitleText) {
-    subtitleText.textContent = text;
-    subtitle.hidden = !text;
+/** @param {Cue} [cue] @param {HTMLAudioElement} [audio] */
+function showSubtitle(cue, audio) {
+  stopCaptions?.();
+  stopCaptions = undefined;
+  setAmbientDucked(Boolean(cue));
+  if (cue && !subtitle) buildSubtitle();
+  if (subtitle) subtitle.hidden = !cue;
+  if (cue && audio && subtitle && subtitleName && subtitleText) {
+    subtitle.style.setProperty('--relay-accent', themeFor(cue.epoch).accentCss);
+    subtitleName.textContent = cue.key.startsWith('directeur-') ? 'Le Directeur' : 'Kleïs';
+    const text = subtitleText;
+    text.textContent = '';
+    stopCaptions = followCaptions(NARRATION[cue.key], audio, (card) => showCaption(text, card));
   }
 }
 
@@ -142,7 +166,7 @@ function stopVoice() {
   player.pause();
   player.removeAttribute('src');
   player.load();
-  showSubtitle('');
+  showSubtitle();
 }
 
 function nextVoice() {
@@ -158,7 +182,7 @@ function syncNarration() {
   const audio = paused ? null : getNarrationAudio();
   if (!audio) {
     player?.pause();
-    showSubtitle('');
+    showSubtitle();
     return;
   }
   if (!player) {
@@ -177,8 +201,8 @@ function syncNarration() {
   void audio.play().then(
     () => {
       if (current === cue && !audio.paused) {
-        showSubtitle(NARRATION[cue.key]);
-        updateCall(cue.key);
+        showSubtitle(cue, audio);
+        updateCall(cue);
       }
     },
     (error) => {
@@ -193,7 +217,7 @@ export function queueNarration(...keys) {
   const available = /** @type {Voice[]} */ (keys.filter((key) => voiceUrl(key)));
   if (available.length === 0) return;
   if (current && !current.story) stopVoice();
-  for (const key of available) queue.push({ key, story: true });
+  for (const key of available) queue.push({ key, story: true, epoch: voiceEpoch(key) });
   syncNarration();
 }
 
@@ -201,7 +225,7 @@ export function queueNarration(...keys) {
 export function playNarrationAlert(key) {
   if (paused || queue.length > 0 || current?.story || !getNarrationAudio()) return;
   stopVoice();
-  queue.push({ key, story: false });
+  queue.push({ key, story: false, epoch: voiceEpoch(key) });
   syncNarration();
 }
 

@@ -4,6 +4,7 @@
  * Les MP3 sont dans phone/public/audio et les textes dans docs/outils/narration-relais.json.
  * Si la lecture du MP3 échoue, le téléphone essaie la synthèse vocale du navigateur.
  */
+import { followCaptions } from '../../modules/kit/captions.js';
 
 /** Textes de Kleïs. La clé donne le nom du MP3. */
 export const NARRATION = Object.freeze({
@@ -101,19 +102,23 @@ export function narrateIfIdle(key) {
 /**
  * Lit un texte du narrateur : le MP3 s'il existe, sinon la synthèse vocale du navigateur.
  * @param {keyof typeof NARRATION} key
+ * @param {(card: string) => void} [onCaption]
  * @returns {Promise<void>} Résolue à la fin de la lecture ou à son arrêt.
  */
-export function narrate(key) {
+export function narrate(key, onCaption) {
   const text = NARRATION[key];
   if (!text) return Promise.resolve();
   stopNarration();
   const audio = new Audio(`${import.meta.env.BASE_URL}audio/${key}.mp3`);
   return new Promise((resolve) => {
     let fallback = false;
+    /** @type {(() => void) | undefined} */
+    let stopCaptions;
     const playback = {
       audio,
       finish() {
         clearTimeout(timeout);
+        stopCaptions?.();
         if (current === playback) current = null;
         resolve();
       },
@@ -124,6 +129,8 @@ export function narrate(key) {
       if (current !== playback || fallback) return;
       fallback = true;
       audio.pause();
+      stopCaptions?.();
+      if (onCaption) stopCaptions = followCaptions(text, null, onCaption);
       speak(text, playback.finish);
     };
     audio.addEventListener(
@@ -134,7 +141,11 @@ export function narrate(key) {
       { once: true },
     );
     audio.addEventListener('error', onError, { once: true });
-    audio.play().catch(onError);
+    void audio.play().then(() => {
+      if (current === playback && !fallback && onCaption) {
+        stopCaptions = followCaptions(text, audio, onCaption);
+      }
+    }, onError);
   });
 }
 

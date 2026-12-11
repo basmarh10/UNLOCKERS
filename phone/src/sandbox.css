@@ -58,7 +58,7 @@
   margin: 0;
   padding: 10px;
   border-radius: 6px;
-  background: #1d3a31;
+  background: color-mix(in srgb, var(--jade) 24%, var(--ink));
   color: var(--paper);
 }
 .sb-log {
@@ -81,7 +81,7 @@
   gap: 16px;
 }
 .sb-phone {
-  background: #090e0d;
+  background: var(--ink);
   border: 1px solid var(--line);
   border-radius: 28px;
   padding: 12px;
