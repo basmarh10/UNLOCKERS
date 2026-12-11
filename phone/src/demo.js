@@ -6,7 +6,6 @@ import { modules } from '../../modules/index.js';
 import { playPads, sfx } from '../../modules/kit/audio.js';
 import { EPOCH_MUSIC, EPOCH_TENSION } from '../../modules/kit/music.js';
 import { createRng } from '../../modules/kit/rng.js';
-import { SYMBOLS } from '../../modules/vault/server.js';
 import { h } from './dom.js';
 import { MODULE_EPOCHS, PHONE_MODULES } from './modules.js';
 import { NARRATION, narrate, narrateIfIdle, stopNarration } from './narration.js';
@@ -16,7 +15,6 @@ import { callScreen } from '../../modules/kit/call.js';
 /** @typedef {import('@unlockers/shared/types.js').ModuleActionOutcome<any>} Outcome */
 /** @typedef {import('@unlockers/shared/types.js').GameOverPayload} GameOver */
 /** @typedef {(typeof modules)[number]} Puzzle */
-/** @typedef {import('../../modules/vault/server.js').VaultState} VaultState */
 /**
  * @typedef {{
  *   type: 'administer', bottle: number, doses: number
@@ -29,8 +27,8 @@ import { callScreen } from '../../modules/kit/call.js';
  *   | { type: 'move', dir: string }
  *   | { type: 'submit', notes: number[] }
  *   | { type: 'accuse', founder: number }
- *   | { type: 'turn', dir: 1 | -1 }
- *   | { type: 'hold', down: boolean }} Action
+ *   | { type: 'turn', control: string, dir: 1 | -1 }
+ *   | { type: 'lock', control: string }} Action
  */
 /** @typedef {[Slot, Action]} Turn */
 
@@ -334,9 +332,9 @@ function describe(action) {
     case 'accuse':
       return `accuse le fondateur ${action.founder}`;
     case 'turn':
-      return `tourne son anneau ${action.dir === 1 ? 'à droite' : 'à gauche'}`;
-    case 'hold':
-      return action.down ? 'maintient le verrou' : 'relâche le verrou';
+      return 'règle sa commande';
+    case 'lock':
+      return 'valide sa commande';
   }
 }
 
@@ -441,23 +439,6 @@ function wrongTurn([slot, action], offset) {
     default:
       throw new Error('Action de démonstration inconnue');
   }
-}
-
-/** @param {VaultState} state @param {Slot[]} slots @returns {Turn[]} */
-function vaultTurns(state, slots) {
-  /** @type {Turn[]} */
-  const turns = [];
-  for (const slot of slots) {
-    const ring = state.rings[slot];
-    if (!ring) throw new Error(`Anneau absent pour ${slot}`);
-    const forward = (ring.target - ring.position + SYMBOLS.length) % SYMBOLS.length;
-    const dir = forward <= SYMBOLS.length / 2 ? 1 : -1;
-    const count = dir === 1 ? forward : SYMBOLS.length - forward;
-    for (let i = 0; i < count; i += 1) turns.push([slot, { type: 'turn', dir }]);
-  }
-  // Chaque appui reste actif jusqu'à ce que le tick valide le maintien commun.
-  for (const slot of slots) turns.push([slot, { type: 'hold', down: true }]);
-  return turns;
 }
 
 /**
@@ -623,7 +604,7 @@ async function playPuzzle(puzzle, slots, rng, index, total, lose) {
   skippable = true;
   updateControls();
   const voice = /** @type {keyof typeof NARRATION} */ (id);
-  if (voice !== 'telegram' && NARRATION[voice] && !muted) await voiceTransition(voice, name);
+  if (NARRATION[voice] && !muted) await voiceTransition(voice, name);
   for (let tick = 0; !skipRequested && timeLeft > 0 && !solved && errors < MAX_ERRORS; tick += 1) {
     if (tick % ACTION_TICKS === 0) {
       /** @type {Turn | undefined} */
@@ -632,11 +613,11 @@ async function playPuzzle(puzzle, slots, rng, index, total, lose) {
         const correct = solve(id, state, slots)[0];
         turn = correct && wrongTurn(correct, mistakes - 1);
         mistakes -= 1;
-      } else if (id === 'override') {
-        // Final : on recalcule à chaque coup, car les pièges changent la donne en cours de route.
+      } else if (isFinal) {
+        // Les pièges peuvent changer la solution à chaque coup.
         turn = solve(id, state, slots)[0];
       } else {
-        turns ??= id === 'vault' ? vaultTurns(state, slots) : solve(id, state, slots);
+        turns ??= solve(id, state, slots);
         turn = turns.shift();
       }
       if (turn) {

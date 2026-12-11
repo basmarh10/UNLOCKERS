@@ -60,14 +60,11 @@ const SLOT_COLORS = Object.freeze({ P1: '#3EF0FF', P2: '#FFD23E', P3: '#FF3EA5',
 
 /** @param {string} hex ex. `'#3EF0FF'` @returns {number} ex. `0x3ef0ff` */
 const toHexNumber = (hex) => parseInt(hex.replace('#', ''), 16);
-/** Noms de code par place (docs/modules/README.md, « Personnages et places » ; même table
- * que modules/vault/screen.js#SLOT_NAMES — dupliquée ici volontairement : EndScene.js ne
- * doit rien importer d'un module de jeu). */
+/** Noms de code par place (docs/modules/README.md, « Personnages et places »). */
 const AGENT_NAMES = Object.freeze({ P1: 'Byte', P2: 'Crochet', P3: 'Mèche', P4: 'Vigie' });
 
 /**
- * Boussole décorative, reprise du motif de GameScene.js#drawCompass / vault/screen.js#drawFrame
- * (dupliquée ici : EndScene.js n'importe pas de ces fichiers).
+ * Boussole décorative, reprise de `GameScene.js#drawCompass`.
  * @param {any} scene Phaser.Scene
  * @param {number} cx
  * @param {number} cy

@@ -41,10 +41,10 @@ Au semestre 2, une **application mobile native** remplacera la page téléphone.
 | Règle | Valeur par défaut |
 |---|---|
 | Joueurs | **2 à 4**. Places `P1` à `P4` attribuées dans l'ordre d'arrivée. |
-| Durée | **5 minutes**. |
+| Durée | **240 s par énigme** en mode histoire. Avec `MODULE_DURATION=0`, le mode d'origine utilise un chrono global de 5 minutes. |
 | Erreurs | **3 erreurs = défaite**. Pas de pénalité de temps. |
-| Modules | **4 modules actifs dès le début + 1 module final**, verrouillé jusqu'à ce que les 4 autres soient résolus. |
-| Victoire | Le module final est résolu avant la fin du chrono. (Tant qu'aucun module final n'est codé, résoudre tous les modules donne la victoire.) |
+| Modules | **10 énigmes** en mode histoire, une à la fois. Neuf énigmes d'époque, puis Les ordres croisés (`override`). En mode d'origine, quatre énigmes sont actives dès le départ et le final s'ouvre après leur résolution. |
+| Victoire | Les ordres croisés sont résolus avant la fin du chrono. |
 | Défaite | Chrono à 0, ou 3e erreur, ou moins de 2 joueurs restants. |
 | Génération | Chaque module est **généré aléatoirement** au lancement (graine aléatoire par partie), donc chaque partie est différente. |
 
@@ -65,7 +65,7 @@ Après le lancement, plus personne ne peut rejoindre la partie, sauf un joueur q
 
 ### Focus partagé
 
-Plusieurs modules sont actifs en même temps, mais **toute l'équipe travaille sur un seul module à la fois** : le module « en focus ».
+En mode histoire, le serveur active une seule énigme à la fois. Dans le mode d'origine, plusieurs modules peuvent être actifs. **Toute l'équipe travaille sur le module en focus.**
 - L'écran commun met le module en focus en avant.
 - **Tous les téléphones affichent la vue de ce module.**
 - **N'importe quel joueur** peut changer le focus depuis son téléphone (liste des modules actifs) : tout le monde bascule. Un délai minimum de 2 s entre deux changements évite les bascules en boucle.
@@ -103,17 +103,9 @@ Détail des tâches et technos dans [REPARTITION.md](REPARTITION.md).
 |---|---|---|---|
 | A | **Basma** | Serveur, temps réel, architecture, règles du jeu, BDD, CI, déploiement, scènes Lobby et Fin | `backend` |
 | B | **Sara** | Écran commun Phaser : coquille, scène Jeu, animations, sons, direction artistique | `frontend` |
-| C | **Alan** | Page téléphone, contrôles, conception et équilibrage des modules | `mobile` |
+| C | **Alan** | Page téléphone, contrôles, conception et équilibrage des dix énigmes, voix | `mobile` |
 
-| Module | Responsable | Sprint |
-|---|---|---|
-| Module 1 | Alan | S2 (module modèle) |
-| Module 2 | Sara | S3 |
-| Module 3 | Basma | S3 |
-| Module 4 | Alan | S3 |
-| Module final | Les 3 (conçu ensemble) | S4 |
-
-La conception des mécaniques de chaque module (ce que voit chaque place, ce que voit l'écran, les actions, la solution) est décrite dans une fiche par module, dans `docs/modules/`.
+Alan réalise les dix énigmes, dont Les ordres croisés. Les fiches décrivent ce que voit chaque place, ce que voit l'écran, les actions et la solution. [Fiches des modules](modules/README.md)
 
 ## Architecture
 
@@ -149,7 +141,7 @@ UNLOCKERS/
 │   └── types.js            # types JSDoc partagés (GameState, PlayerView, ModuleDefinition…)
 ├── modules/                # @unlockers/modules : un dossier par module
 │   ├── index.js            # registre des modules
-│   └── <module-id>/        # config.json, server.js, screen.js, phone.js, README.md
+│   └── <module-id>/        # config.json, server.js, screen.js, phone.js
 ├── server/                 # @unlockers/server (Basma)
 │   ├── src/
 │   │   ├── index.js        # démarrage Express + Socket.IO, fichiers statiques en prod
@@ -169,7 +161,7 @@ UNLOCKERS/
 │       ├── main.js
 │       ├── net.js
 │       ├── pages/          # join, lobby, game, end
-│       └── controls/       # contrôles réutilisables (boutons, saisie, interrupteurs, fils…)
+│       └── controls/       # contrôles réutilisables (boutons, saisie, interrupteurs…)
 ├── docs/                   # PLAN.md, REPARTITION.md, modules/, architecture
 └── .github/workflows/ci.yml
 ```
@@ -180,11 +172,10 @@ Tous les modules ont **la même forme**. Ajouter un module revient à ajouter un
 
 ```
 modules/<module-id>/
- ├── config.json   → id, nom, joueurs min/max (2-4), final ou non
+ ├── config.json   → id, nom, joueurs min/max (2-4), époque, final ou non
  ├── server.js     → logique, exécutée uniquement sur le serveur
  ├── screen.js     → rendu sur l'écran commun (Phaser)
- ├── phone.js      → rendu sur le téléphone (DOM)
- └── README.md     → mécanique, solution, répartition des infos selon 2/3/4 joueurs
+ └── phone.js      → rendu sur le téléphone (DOM)
 ```
 
 ```js
@@ -258,7 +249,7 @@ export default {
 | `lobby:update` | tous | `{ players: [{ slot, nickname, connected }], canStart }` | Lobby en direct |
 | `game:state` | écran | `{ status, timeLeft, errors, maxErrors, focusedModuleId, modules: [{ id, status, view }], players, paused: [{ slot, resumeDeadline }] }` | État complet pour l'écran (`paused` vide = la partie tourne) |
 | `player:view` | chaque téléphone | `{ status, focusedModuleId, modules: [{ id, status }], view, paused, timeLeft, errors, maxErrors }` | Vue propre à ce joueur pour le module en focus (`paused: true` = actions refusées) |
-| `module:result` | tous | `{ moduleId, slot, result }` | Pour les animations et les vibrations (`slot: null` si le résultat vient du chrono du serveur, ex. coffre-fort) |
+| `module:result` | tous | `{ moduleId, slot, result }` | Pour les animations et les vibrations (`slot: null` si le résultat vient d'une mécanique déclenchée par le serveur, par exemple si la lanterne atteint un drap soulevé) |
 | `game:tick` | tous | `{ timeLeft }` | Chrono, une fois par seconde |
 | `game:paused` | tous | `{ reason: 'player_disconnected', slot, resumeDeadline }` | Pause sur déconnexion |
 | `game:resumed` | tous | `{ redistributed: boolean }` | Reprise (joueur revenu ou infos redistribuées) |
@@ -343,7 +334,7 @@ Chaque rôle teste sa partie **dans le sprint où il la code**, pas à la fin. L
 | **S1** | 16 → 22/11 | Squelettes indépendants | Mock, serveur + salles, coquille Phaser + Lobby, page rejoindre, fiches des modules |
 | **S2** | 23 → 29/11 | Première partie de bout en bout | Lobby réel + focus + module 1 jouable à 2 téléphones |
 | **S3** | 30/11 → 06/12 | Contenu du jeu | Modules 2, 3, 4, chrono, erreurs, victoire/défaite, BDD, plan du rapport |
-| **S4** | 07 → 13/12 | Module final et stabilisation | Module final, pause/reconnexion/redistribution, rejouer, déploiement, rapport avancé, PowerPoint en brouillon |
+| **S4** | 07 → 13/12 | Les ordres croisés et stabilisation | Les ordres croisés, pause/reconnexion/redistribution, rejouer, déploiement, rapport avancé, PowerPoint en brouillon |
 | **S5** | 14 → 18/12 | Rendu | Plus de nouvelles fonctionnalités : bugs, recette, rapport et PowerPoint finaux, répétition, **démo le 18/12** |
 
 Le **rapport et le PowerPoint** démarrent dès le S3 (plan du rapport, captures, schémas), en parallèle du code.
@@ -352,8 +343,8 @@ Le **rapport et le PowerPoint** démarrent dès le S3 (plan du rapport, captures
 
 - **Indispensable pour la démo** :
   - créer et rejoindre une partie (code + QR), 2 à 4 joueurs ;
-  - 4 modules + 1 module final ;
-  - focus partagé, chrono de 5 min, 3 erreurs, victoire/défaite, rejouer ;
+  - 10 énigmes (trois par époque, puis Les ordres croisés) ;
+  - focus partagé, chrono de 240 s par énigme, 3 erreurs, victoire/défaite, rejouer ;
   - temps réel fiable, déployé en ligne.
 - **Important** : pause et reconnexion, redistribution des infos, sauvegarde en BDD, sons et animations, vibrations sur téléphone.
 - **Bonus** : réglage de la difficulté dans le lobby, classement des meilleurs temps, mini-jeu gyroscope.
@@ -369,11 +360,10 @@ Le **rapport et le PowerPoint** démarrent dès le S3 (plan du rapport, captures
 - **Wi-Fi de l'école** qui bloque les connexions entre appareils → démo sur la version déployée en ligne (S4) + vidéo de secours.
 - **Téléphone en veille / réseau perdu** → pause de 60 s, reconnexion par `playerId`, redistribution.
 - **Contrat qui change en cours de route** → PR relue par les 3 + mise à jour de ce plan.
-- **Trop d'ambition (4 modules + final)** → le module 4 et le final sont les premiers à simplifier si le S3 prend du retard. Mieux vaut 3 modules solides que 5 fragiles.
+- **Temps de démo trop court pour dix énigmes** → `GAME_EPOCHS` permet de limiter le parcours à une époque, suivie des ordres croisés.
 
 ## Points ouverts
 
-- Mécaniques des 4 modules et du module final (Alan + équipe, S0-S1).
 - Direction artistique de l'écran commun (Sara + équipe, S1).
 - ~~Hébergement final : Render ou Railway (Basma, S4).~~ **Render** (offre gratuite, `render.yaml`), voir [DEPLOIEMENT.md](DEPLOIEMENT.md).
 - Consignes exactes du rapport et de la soutenance (à récupérer auprès du prof).

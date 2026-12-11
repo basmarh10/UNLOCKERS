@@ -122,54 +122,6 @@ function viewLobby() {
   </div>`;
 }
 
-function viewTelegram(v) {
-  const parts = [];
-  if (v.codebook)
-    parts.push(`<div class="piece cut-s"><span class="h piece-title accent">Code télégraphique</span>
-    <div class="codebook">${v.codebook.map((e) => `<div><span class="num h">${esc(e.code)}</span><span class="ch glyph">${esc(e.char)}</span><span class="muted" style="font-size:12px">${esc(e.meaning)}</span></div>`).join('')}</div>
-    <span class="muted" style="font-size:14px">Quel numéro ? Demande le calcul aux autres.</span></div>`);
-  if (v.key)
-    parts.push(`<div class="piece cut-s"><span class="h piece-title" style="color:var(--p2)">Clé du jour</span>
-    <div class="key-digits">${[...v.key].map((d) => `<span class="h">${esc(d)}</span>`).join('')}</div></div>`);
-  if (v.method)
-    parts.push(`<div class="piece cut-s"><span class="h piece-title" style="color:var(--p3)">Méthode de déchiffrement</span>
-    <p style="margin:0;font-size:16px;line-height:1.5">${esc(v.method)}</p>
-    <span class="muted" style="font-size:14px">Les groupes chiffrés sont sur le grand écran.</span></div>`);
-  if (v.controls) {
-    const c = v.controls;
-    parts.push(`<div class="piece cut-s" style="background:var(--deep)"><span class="h piece-title" style="color:var(--p4)">Manipulateur</span>
-      <div class="composed">${[0, 1, 2, 3].map((i) => (c.composed[i] ? `<span class="glyph">${esc(c.composed[i])}</span>` : '<span class="empty h">–</span>')).join('')}</div>
-      <div class="choices">${c.choices.map((x) => `<button class="choice" data-act="press" data-char="${esc(x.char)}" ${c.composed.length >= 4 ? 'disabled' : ''}><span class="ch glyph">${esc(x.char)}</span><span class="meaning">${esc(x.meaning)}</span></button>`).join('')}</div>
-      <div class="row2"><button class="h" data-act="erase" style="background:transparent;color:var(--text);border:1px solid var(--line)">Effacer</button>
-        <button class="h" data-act="clear" style="background:transparent;color:var(--text);border:1px solid var(--line)">Vider</button>
-        <button class="h" data-act="send" style="background:var(--p4);color:var(--night);border:0" ${c.composed.length === 4 ? '' : 'disabled'}>Envoyer ▸</button></div></div>`);
-  }
-  return parts.join('') || '<p class="muted">Rien pour toi sur ce module : écoute les autres.</p>';
-}
-
-function viewVault(v) {
-  if (!v.dial) return '<p class="muted">Ton anneau a été retiré.</p>';
-  const a = AGENTS[s.slot];
-  const t = v.target ? AGENTS[v.target.slot] : null;
-  const ready = v.dial.aligned;
-  return `<div class="dial-row">
-      <button class="arr" data-act="turn" data-dir="-1" aria-label="Tourner à gauche" ${v.dial.holding ? 'disabled' : ''}>↺</button>
-      <div class="dial" style="border-color:${a.color};color:${a.color}" aria-label="Symbole courant ${esc(v.dial.symbol)}">${esc(v.dial.symbol)}</div>
-      <button class="arr" data-act="turn" data-dir="1" aria-label="Tourner à droite" ${v.dial.holding ? 'disabled' : ''}>↻</button></div>
-    <span style="text-align:center;font-size:15px;color:${ready ? 'var(--p4)' : 'var(--muted)'}">${ready ? '✓ Ta molette est alignée' : 'Pas encore aligné : un coéquipier connaît ta cible'}</span>
-    ${
-      t
-        ? `<div class="target cut-s" style="border-left-color:${t.color}"><span class="sym" style="color:${t.color}">${esc(v.target.symbol)}</span>
-      <span style="font-size:15px;line-height:1.4">Cible de <b style="color:${t.color}">${t.name}</b>. Dis-le-lui !</span></div>`
-        : ''
-    }
-    <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;align-items:center">
-      <div class="bar-track" style="width:100%"><div class="bar-fill" style="width:${Math.round((v.holdSeconds / v.holdRequired) * 100)}%"></div></div>
-      <span class="muted" style="font-size:13px">${v.team.holding} / ${v.team.total} maintiennent</span>
-      <button class="hold h ${v.dial.holding ? 'active' : ''}" id="hold" ${ready ? '' : 'disabled'} style="background:${a.color};color:var(--night);box-shadow:0 0 0 4px ${a.hex}4d">${v.dial.holding ? 'Maintiens…' : 'Maintenir appuyé'}</button>
-      <span class="muted" style="font-size:12px">${ready ? `Tous ensemble pendant ${v.holdRequired} secondes. Relâcher trop tôt = une alarme.` : 'Aligne d’abord ta molette'}</span></div>`;
-}
-
 function viewGame() {
   const pv = s.pv;
   const a = AGENTS[s.slot];
@@ -177,11 +129,7 @@ function viewGame() {
   const name = MODULE_NAMES[pv.focusedModuleId] ?? pv.focusedModuleId ?? '—';
   const body = !pv.view
     ? '<p class="muted">En attente…</p>'
-    : pv.focusedModuleId === 'telegram'
-      ? viewTelegram(pv.view)
-      : pv.focusedModuleId === 'vault'
-        ? viewVault(pv.view)
-        : `<pre style="white-space:pre-wrap">${esc(JSON.stringify(pv.view, null, 2))}</pre>`;
+    : `<pre style="white-space:pre-wrap">${esc(JSON.stringify(pv.view, null, 2))}</pre>`;
   return `<header class="phead">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <span class="h" style="font-size:34px;line-height:1">${clock(s.timeLeft)}</span>
@@ -201,7 +149,7 @@ function viewGame() {
 
 function viewSheet() {
   const pv = s.pv;
-  const regular = pv.modules.filter((m) => m.id !== 'vault');
+  const regular = pv.modules.filter((m) => m.id !== 'override');
   const done = regular.filter((m) => m.status === 'solved').length;
   return `<div class="sheet-bg" id="sheet-bg"><div class="sheet" role="dialog" aria-label="Changer de module">
     <div style="display:flex;justify-content:space-between;align-items:center"><span class="h" style="font-size:24px">Changer de module</span>
@@ -280,9 +228,6 @@ function join() {
   });
 }
 
-const act = (action) =>
-  socket.emit(EVENTS.MODULE_ACTION, { moduleId: s.pv.focusedModuleId, action });
-
 // ─── Événements de la page ────────────────────────────────────────────────
 
 app.addEventListener('input', (e) => {
@@ -340,37 +285,6 @@ app.addEventListener('click', (e) => {
     s.sheet = false;
     return render();
   }
-  const kind = btn.dataset.act;
-  if (kind === 'press') act({ type: 'press', char: btn.dataset.char });
-  if (kind === 'erase' || kind === 'clear' || kind === 'send') act({ type: kind });
-  if (kind === 'turn') act({ type: 'turn', dir: Number(btn.dataset.dir) });
-});
-
-// Maintien du coffre : appui = down, relâchement (ou doigt qui glisse dehors) = up
-let holding = false;
-const release = () => {
-  if (!holding) return;
-  holding = false;
-  // Partie finie (coffre ouvert) ou module changé : plus rien à relâcher côté serveur
-  if (s.pv?.status !== 'playing' || s.pv.focusedModuleId !== 'vault') return;
-  act({ type: 'hold', down: false });
-};
-app.addEventListener('pointerdown', (e) => {
-  const el = /** @type {HTMLElement} */ (e.target).closest('#hold');
-  if (!el || /** @type {HTMLButtonElement} */ (el).disabled) return;
-  e.preventDefault();
-  holding = true;
-  vibrate(30);
-  act({ type: 'hold', down: true });
-});
-window.addEventListener('pointerup', release);
-window.addEventListener('pointercancel', release);
-window.addEventListener('blur', release);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) release();
-});
-app.addEventListener('contextmenu', (e) => {
-  if (/** @type {HTMLElement} */ (e.target).closest('#hold')) e.preventDefault();
 });
 
 // ─── Réseau ───────────────────────────────────────────────────────────────
@@ -433,7 +347,6 @@ socket.on(EVENTS.GAME_RESUMED, ({ redistributed }) => {
   render();
 });
 socket.on(EVENTS.GAME_OVER, (over) => {
-  holding = false;
   s.over = over;
   s.errors = over.errors;
   vibrate(over.result === 'won' ? [80, 40, 80, 40, 200] : 600);

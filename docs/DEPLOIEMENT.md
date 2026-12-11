@@ -46,7 +46,7 @@ Ensuite, chaque push sur la branche déployée redéploie automatiquement (`auto
 | `NODE_VERSION` | `22` | Comme `.nvmrc` et la CI |
 | `DB_FILE` | `./data/unlockers.db` | SQLite sur le disque du conteneur |
 
-Variables facultatives (onglet *Environment* de Render) : `PUBLIC_URL` (si on branche un nom de domaine), `GAME_DURATION`, `MAX_ERRORS`, `RECONNECT_GRACE_MS`, `SERVE_STATIC=false`.
+Variables facultatives (onglet *Environment* de Render) : `PUBLIC_URL` (si on branche un nom de domaine), `MODULE_DURATION` (240 s par énigme par défaut, `0` pour le mode d'origine), `GAME_EPOCHS` (époques à jouer), `GAME_DURATION` (chrono du mode d'origine), `MAX_ERRORS`, `RECONNECT_GRACE_MS`, `SERVE_STATIC=false`.
 
 ## Limites de l'offre gratuite (à connaître pour la démo)
 

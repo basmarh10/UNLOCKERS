@@ -1,42 +1,41 @@
 # Narration et sons
 
-> Alan. Les textes font foi dans `phone/src/narration.js` ; ce document sert à générer la voix.
+Kleïs est l’analyste qui guide les agents. Le Directeur de l’Agence prend la parole après la révélation des hologrammes. Dans Les ordres croisés, le Cartographe intervient et le système imite parfois la voix de Kleïs. [Histoire](lore.md)
 
-## Comment générer la voix
+## Voix en jeu
 
-Mis à jour le 9 décembre au soir. Narratrice : **Kleïs**, analyste de l'Agence. Méchant : **le Directeur**.
+| Fichiers audio                                                                      | Moment                                                                                                  |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `agence.mp3`                                                                        | Briefing de départ. Le bouton « Écouter le briefing » permet de l’écouter depuis le lobby du téléphone. |
+| `epoque-shanghai-1941.mp3`, `epoque-florence-1503.mp3`, `epoque-neo-paris-2087.mp3` | Arrivée dans chaque époque.                                                                             |
+| `pharmacy.mp3`, `autopsy.mp3`, `abacus.mp3`                                         | Briefings de Shanghai.                                                                                  |
+| `codex.mp3`, `pigments.mp3`, `gears.mp3`                                            | Briefings de Florence.                                                                                  |
+| `drones.mp3`, `melody.mp3`, `holograms.mp3`                                         | Briefings de Néo-Paris.                                                                                 |
+| `apres-<id>.mp3`                                                                    | Révélation après une énigme d’époque, avant la suivante.                                                |
+| `directeur-h.mp3`, `directeur-f.mp3`                                                | Intrusion du Directeur ou de la Directrice après les hologrammes.                                       |
+| `override.mp3`                                                                      | Briefing des ordres croisés et avertissement sur les pièges.                                            |
+| `erreur.mp3`, `derniere-chance.mp3`, `trente-secondes.mp3`                          | Alertes pendant l’énigme.                                                                               |
+| `victoire.mp3`, `defaite.mp3`                                                       | Répliques de fin de partie.                                                                             |
 
-1. Outil : ElevenLabs, modèle `eleven_v3`, `language_code: fr`, `seed: 2091`.
-2. Voix et réglages (identifiants dans `phone/public/audio/README.md`) :
-   - Kleïs : voix « Victoria », stabilité 0, puis accélérée × 1,2 (`ffmpeg -af atempo=1.2`).
-   - Directeur (homme) et Directrice (femme, voix « Harmonie ») : stabilité 0,5, accélérés × 1,1.
-3. Textes : `docs/outils/narration-relais.json` (une clé par fichier). Pas de balises d'émotion du type `[calm]` ni de chuchotements : ils rendaient la voix irrégulière et trop molle.
-4. Un MP3 par texte, nommé exactement par sa clé, déposé dans `phone/public/audio/`. Le téléphone les joue à la place de la voix de synthèse.
-5. La clé d'API ne va jamais dans le dépôt.
+Sur l’écran commun, `screen/src/narrator.js` joue les MP3, affiche les sous-titres et ouvre l’appel avec les portraits pendant le briefing, les arrivées d’époque et l’intrusion. Sur le téléphone, les boutons permettent de réécouter le briefing. Si le MP3 ne se lit pas, `phone/src/narration.js` essaie la synthèse vocale du navigateur.
 
-## Textes (téléphone)
+Les interventions du final sont des fichiers propres à l’énigme dans `modules/override/assets/`. Un piège déclenche une réplique parmi `cartographe-1.mp3`, `cartographe-2.mp3` et `cartographe-3.mp3`. La fausse alerte joue `fausse-kleis.mp3`.
 
-| Fichier | Quand | Durée |
-|---|---|---|
-| `agence.mp3` | Lobby, bouton « Écouter le briefing » : le lore en 30 s | 30 s |
-| `epoque-shanghai-1941.mp3` | Début de partie à Shanghai | 15 s |
-| `epoque-florence-1503.mp3` | Début de partie à Florence | 15 s |
-| `epoque-neo-paris-2087.mp3` | Début de partie à Néo-Paris | 15 s |
-| `pharmacy.mp3`, `autopsy.mp3`, `telegram.mp3` | Briefing d'énigme (Shanghai) | 8 s |
-| `codex.mp3`, `pigments.mp3`, `gears.mp3` | Briefing d'énigme (Florence) | 8 s |
-| `drones.mp3`, `melody.mp3`, `holograms.mp3` | Briefing d'énigme (Néo-Paris) | 8 s |
-| `vault.mp3` | Briefing du coffre-fort final | 8 s |
+## Préparer un enregistrement
 
-Les textes exacts sont dans `phone/src/narration.js` (constante `NARRATION`).
+1. Partir de la constante `NARRATION` utilisée en jeu et mettre à jour le texte correspondant dans le fichier de génération. [Textes du jeu](../phone/src/narration.js) · [Textes à enregistrer](outils/narration-relais.json)
+2. Dans ElevenLabs, les enregistrements utilisent le modèle `eleven_v3`, la langue `fr` et la graine `2091`. Utiliser une voix régulière, sans balises d’émotion ni chuchotements.
+3. Pour Kleïs, utiliser Victoria, avec une stabilité de 0 et une accélération × 1,2. Pour le Directeur et la Directrice, utiliser une stabilité de 0,5 et une accélération × 1,1. La voix de la Directrice est Harmonie.
+4. Nommer chaque MP3 avec la clé du texte et le placer dans `phone/public/audio/`. La clé d’API reste hors du dépôt.
 
-## Ce qui relève de Sara (écran commun)
+## Musique et effets
 
-La musique de fond, les annonces sur l'écran commun (intro, révélations, victoire, défaite) et les sons d'ambiance sont sur l'écran : c'est la partie de Sara. Proposition à lui transmettre :
+La musique baisse pendant les répliques sur l’écran commun et dans la démo. L’énigme de la mélodie utilise quatre notes sifflées, synthétisées par le navigateur dans `modules/kit/audio.js`. Le même fichier contient les sons courts de réussite et d’erreur.
 
-- **Musique** : une boucle par époque (jazz de Shanghai des années 1940, luth de la Renaissance, synthé ambient pour 2087). Banques libres de droits : Pixabay Music, Free Music Archive (licence CC0 ou CC-BY à créditer).
-- **Narrateur écran** : les mêmes textes d'époque peuvent être joués aussi sur l'écran au lancement.
-- **Effets** : erreur (grésillement temporel), réussite (carillon), victoire, défaite.
+La démo utilise les pistes de `modules/kit/music/`. Titres et crédits consignés dans le fichier qui les déclare. [`modules/kit/music.js`](../modules/kit/music.js)
 
-## Sons du téléphone (déjà faits)
-
-Générés par le navigateur, sans fichier (`modules/kit/audio.js`) : petit carillon de réussite, bourdonnement d'erreur, notes des pads de la mélodie.
+| Époque         | Piste principale                                  | Variante de tension               |
+| -------------- | ------------------------------------------------- | --------------------------------- |
+| Shanghai 1941  | Shanghai nostalgia 1930 remix                     | Guzheng Erhu 4 (rainstreetcat)    |
+| Florence 1503  | Medieval Horizons, In the courtyard of the castle | Même piste                        |
+| Néo-Paris 2087 | Neon futuristic music (ikoliks_aj)                | Suspense cyberpunk (The_Mountain) |

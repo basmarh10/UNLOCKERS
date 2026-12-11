@@ -17,7 +17,6 @@ const PLACES = {
   'neo-paris-2087': 'Laboratoire du Cartographe  ·  Néo-Paris  ·  2087',
 };
 
-import vaultPreview from './vault-preview.js';
 import { hiDpi } from '../../modules/kit/hidpi.js';
 
 /** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
@@ -30,15 +29,8 @@ for (const [path, mod] of Object.entries(screenFiles)) {
   const onResult = mod.onResult ?? mod.default?.onResult;
   if (typeof render === 'function') SCREENS[path.split('/').at(-2) ?? path] = { render, onResult };
 }
-// Le coffre-fort n'a pas encore d'écran (partie de Sara) : aperçu de test en attendant.
-if (!SCREENS.vault) SCREENS.vault = { render: vaultPreview.render };
 /** Titre de l'acte pour les modules du lore (docs/lore.md), sinon le nom du module. */
 const TITLES = { pharmacy: 'ACTE I  ·  LE PATIENT DE LA CHAMBRE 12' };
-/**
- * Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran.
- * Le télégramme (Basma) fait 520 × 260 : on le centre.
- */
-const OFFSETS = { telegram: { x: 220, y: 150 } };
 const ENDINGS = {
   won: {
     title: 'ANOMALIE NEUTRALISÉE',
@@ -156,12 +148,10 @@ function renderModule(id, view) {
   const before = new Set(scene.children.list);
   SCREENS[id].render(scene, view);
   const objects = owned.get(id) ?? new Set();
-  const offset = OFFSETS[id];
   for (const obj of scene.children.list) {
     if (before.has(obj)) continue;
     objects.add(obj);
     obj.setDepth?.(scene.moduleDepth);
-    if (offset) obj.setPosition?.(obj.x + offset.x, obj.y + offset.y);
   }
   for (const obj of objects) if (!obj.scene) objects.delete(obj); // détruits par le module
   owned.set(id, objects);
@@ -285,8 +275,7 @@ export function showTime(timeLeft) {
 }
 
 /**
- * Réaction à `module:result`. Le module reçoit le payload complet
- * `{ moduleId, slot, result }` (c'est ce qu'attend le télégramme de Basma).
+ * Transmet le résultat au module concerné.
  * @param {{ moduleId: string, slot: string, result: 'ok' | 'error' | 'solved' }} payload
  */
 export function showResult(payload) {
@@ -316,7 +305,6 @@ export function resetStage() {
     for (const objects of owned.values()) for (const obj of objects) obj.destroy?.(true);
     owned.clear();
     scene.__pharmacyLayer = null;
-    scene.telegramModule = null;
     scene.title.setText('');
     scene.place.setText('');
     scene.timer.setText('');

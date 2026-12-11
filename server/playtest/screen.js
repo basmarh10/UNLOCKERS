@@ -90,28 +90,6 @@ function viewLobby() {
   </div>`;
 }
 
-function viewTelegram(view, solved) {
-  const received = view.received ?? [];
-  return `<div style="display:flex;flex-direction:column;gap:26px;align-items:center">
-      <span class="h" style="font-size:16px;color:var(--p2)">Télégramme intercepté</span>
-      <div class="tg-groups">${view.groups.map((g) => `<span class="tg-group h">${esc(g)}</span>`).join('')}</div>
-      <span class="h muted" style="font-size:16px">Reçu par l’opérateur</span>
-      <div class="tg-received">${[0, 1, 2, 3]
-        .map((i) =>
-          received[i]
-            ? `<span class="glyph">${esc(received[i])}</span>`
-            : '<span class="empty h">–</span>',
-        )
-        .join('')}</div>
-      ${solved ? `<div style="padding:12px 18px;background:var(--ok-bg);border-left:4px solid var(--p4);font-size:22px">✓ Message déchiffré : « ${esc(view.decoded)} »</div>` : ''}
-    </div>
-    <div class="stage-explain" style="width:280px;display:flex;flex-direction:column;gap:14px">
-      <span class="h" style="font-size:16px;color:var(--p2)">Ce que voit l’écran</span>
-      <p style="margin:0;font-size:20px;line-height:1.4">Quatre groupes chiffrés. La clé, la méthode et le code télégraphique sont sur les téléphones. L’opérateur compose le message.</p>
-    </div>`;
-}
-
-// Mêmes libellés que modules/pharmacy/phone.js (le dossier modules/ n'est jamais servi)
 const PHARMACY_GLYPHS = {
   cross: '✚',
   crescent: '☾',
@@ -147,63 +125,17 @@ function viewPharmacy(view, solved) {
     </div>`;
 }
 
-function viewVault(view) {
-  const radii = { P4: 140, P3: 110, P2: 80, P1: 50 };
-  const rings = view.rings ?? [];
-  const n = view.symbols.length;
-  const marks = rings
-    .map((r) => {
-      // Le symbole courant est sous le repère (en haut) quand l'anneau est aligné ; sinon il tourne
-      const R = radii[r.slot];
-      const angle = (r.aligned ? 0 : ((r.position + 1) / n) * 360) - 90;
-      const x = 200 + R * Math.cos((angle * Math.PI) / 180);
-      const y = 200 + R * Math.sin((angle * Math.PI) / 180);
-      return `<circle cx="${200}" cy="${200}" r="${R}" fill="none" stroke="${AGENTS[r.slot].hex}" stroke-width="16" opacity="${r.aligned ? 1 : 0.55}"></circle>
-      <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="12" fill="${AGENTS[r.slot].hex}"></circle>`;
-    })
-    .join('');
-  const pct = Math.round((view.holdSeconds / view.holdRequired) * 100);
-  return `<svg role="img" aria-label="Porte du coffre, un anneau par agent" width="400" height="400" viewBox="0 0 400 400">
-      <rect x="10" y="10" width="380" height="380" rx="30" fill="#1a2247"></rect>
-      <circle cx="200" cy="200" r="176" fill="#2a3566"></circle><circle cx="200" cy="200" r="160" fill="#0e1430"></circle>
-      ${marks}
-      <circle cx="200" cy="200" r="28" fill="#2a3566"></circle>
-      <rect x="194" y="14" width="12" height="40" rx="3" fill="#f4f7ff"></rect>
-    </svg>
-    <div class="vault-status">
-      <span class="h muted" style="font-size:15px">Alignement sur le repère</span>
-      ${rings
-        .map(
-          (
-            r,
-          ) => `<div class="st"><span class="dot" style="width:12px;height:12px;background:${AGENTS[r.slot].color}"></span>
-        <span style="flex:1">${AGENTS[r.slot].name}</span>
-        <span style="color:${r.aligned ? 'var(--p4)' : 'var(--muted)'}">${r.aligned ? '✓ aligné' : 'tourne…'}${r.holding ? ' · ✋' : ''}</span></div>`,
-        )
-        .join('')}
-      <div style="margin-top:8px;padding:12px;background:var(--deep);border-radius:6px;display:flex;flex-direction:column;gap:6px">
-        <span class="h" style="font-size:14px;color:var(--p2)">Maintien simultané</span>
-        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        <span class="muted" style="font-size:13px">${view.holding} agent${view.holding > 1 ? 's' : ''} sur ${view.total} maintien${view.holding > 1 ? 'nent' : 't'}${view.holdSeconds ? ` · ${view.holdSeconds} / ${view.holdRequired} s` : ''}</span>
-      </div>
-    </div>`;
-}
-
 function viewGame() {
   const g = s.game;
   const focused = g.modules.find((m) => m.id === g.focusedModuleId);
-  const regular = g.modules.filter((m) => m.id !== 'vault');
+  const regular = g.modules.filter((m) => m.id !== 'override');
   const done = regular.filter((m) => m.status === 'solved').length;
   const pct = Math.round((g.timeLeft / 300) * 100);
   const stage = !focused
     ? ''
     : focused.id === 'pharmacy'
       ? viewPharmacy(focused.view, focused.status === 'solved')
-      : focused.id === 'telegram'
-        ? viewTelegram(focused.view, focused.status === 'solved')
-        : focused.id === 'vault'
-          ? viewVault(focused.view)
-          : `<pre style="white-space:pre-wrap">${esc(JSON.stringify(focused.view, null, 2))}</pre>`;
+      : `<pre style="white-space:pre-wrap">${esc(JSON.stringify(focused.view, null, 2))}</pre>`;
   return `<div class="game">
     <header class="game-head">
       <div style="display:flex;flex-direction:column;gap:2px;width:320px"><span class="h logo" style="font-size:24px">UN<span>LOCK</span>ERS</span>
@@ -245,7 +177,7 @@ function viewGame() {
       <main class="stage">
         <div style="display:flex;justify-content:space-between;align-items:baseline">
           <h2 class="h accent" style="margin:0;font-size:30px">${focused ? `${String(g.modules.indexOf(focused) + 1).padStart(2, '0')} · ${esc(MODULE_NAMES[focused.id] ?? focused.id)}` : '—'}</h2>
-          <span class="muted" style="font-size:16px">${focused?.id === 'vault' ? 'Chacun tourne sa molette ; la cible est chez un autre' : 'Les infos sont éclatées entre les téléphones'}</span></div>
+          <span class="muted" style="font-size:16px">Les infos sont éclatées entre les téléphones</span></div>
         <div class="stage-box cut">${stage}</div>
       </main>
     </div>
