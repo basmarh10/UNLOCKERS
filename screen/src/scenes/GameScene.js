@@ -1,6 +1,7 @@
 // @ts-check
 import Phaser from 'phaser';
 import { EVENTS, GAME_STATUS, MODULE_STATUS } from '@unlockers/shared';
+import { themeFor } from '../epochTheme.js';
 import { playEndSequence } from './endSequence.js';
 import {
   playError,
@@ -188,6 +189,7 @@ export class GameScene extends Phaser.Scene {
     /** @type {number | null} dernière seconde où le tic-tac a joué, pour ne jamais le doubler */
     this.lastTickedSecond = null;
     this.hudReady = false;
+    this.theme = undefined;
     // Repart de zéro à chaque lancement de la scène (ex. « Rejouer ») : les objets d'un
     // module affichés lors d'une partie précédente sont déjà détruits par Phaser au
     // shutdown, mais les références qu'on en gardait ici doivent l'être aussi.
@@ -196,6 +198,7 @@ export class GameScene extends Phaser.Scene {
     this.drawnKey = '';
     this.endSequencePlayed = false;
     resetNarration();
+    setCallContext([], null);
     /** @type {string | null} Dernière énigme active, conservée pendant la révélation. */
     this.narrationFocus = null;
     /** @type {string | undefined} */
@@ -345,11 +348,8 @@ export class GameScene extends Phaser.Scene {
    * scintillement (désactivé si `prefers-reduced-motion`) — repris de `dev-stage.js`.
    */
   buildBackdrop() {
-    const bg = this.add.graphics();
-    bg.fillGradientStyle(0x14201d, 0x14201d, 0x070b0a, 0x070b0a, 1);
-    bg.fillRect(0, 0, W, H);
-    // Boussole décorative dans le coin inférieur gauche.
-    drawCompass(this.add.graphics(), 110, 470, 42, 0xc9a24a, 0.18);
+    this.backdrop = this.add.graphics();
+    this.applyTheme();
 
     if (this.textures.exists(VIGNETTE_TEXTURE_KEY)) this.textures.remove(VIGNETTE_TEXTURE_KEY);
     const tex = this.textures.createCanvas(VIGNETTE_TEXTURE_KEY, W, H);
@@ -375,9 +375,21 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** @param {string} [epoch] */
+  applyTheme(epoch) {
+    const theme = themeFor(epoch);
+    if (theme === this.theme) return;
+    this.theme = theme;
+    const [top, bottom] = theme.bg;
+    this.backdrop.clear().fillStyle(bottom).fillGradientStyle(top, top, bottom, bottom, 1);
+    this.backdrop.fillRect(0, 0, W, H);
+    drawCompass(this.backdrop, 110, 470, 42, theme.accent, 0.18);
+    if (this.hudReady) this.title.setColor(theme.accentCss);
+  }
+
   buildHud() {
     this.title = this.add
-      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: '#c9a24a' })
+      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: this.theme.accentCss })
       .setDepth(HUD_DEPTH);
     // Fond sombre derrière le lieu : sans lui, peu lisible sur les modules à fond clair
     // (hologrammes, mélodie, drones, pigments). Redimensionné après chaque `setText`.
@@ -589,6 +601,7 @@ export class GameScene extends Phaser.Scene {
 
     const module =
       state.modules.find((m) => m.id === state.focusedModuleId) ?? state.modules.at(-1);
+    this.applyTheme(module && MODULE_EPOCHS[module.id]);
     if (module) {
       const view = /** @type {any} */ (module.view);
       const genericName = MODULE_NAMES[module.id] ?? view?.name ?? module.id;

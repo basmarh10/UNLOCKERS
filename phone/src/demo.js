@@ -10,6 +10,7 @@ import { h } from './dom.js';
 import { MODULE_EPOCHS, PHONE_MODULES } from './modules.js';
 import { NARRATION, narrate, narrateIfIdle, stopNarration } from './narration.js';
 import { callScreen } from '../../modules/kit/call.js';
+import { showCaption, splitCaptions } from '../../modules/kit/captions.js';
 
 /** @typedef {import('@unlockers/shared/types.js').Slot} Slot */
 /** @typedef {import('@unlockers/shared/types.js').ModuleActionOutcome<any>} Outcome */
@@ -377,6 +378,8 @@ async function voiceTransition(key, name, epoch, next = false) {
     closeTransition();
   };
   skipTransition = pass;
+  const isDirector = key.startsWith('directeur-');
+  const caption = h('p', {}, splitCaptions(NARRATION[key])[0] ?? '');
   const panel = h(
     'section',
     {
@@ -385,7 +388,12 @@ async function voiceTransition(key, name, epoch, next = false) {
     },
     next && h('p', {}, 'Énigme suivante'),
     h('h3', {}, name),
-    h('p', { class: 'demo-voice-text' }, NARRATION[key]),
+    h(
+      'div',
+      { class: 'voice-caption' },
+      h('small', {}, isDirector ? 'Le Directeur' : 'Kleïs'),
+      caption,
+    ),
     h('button', { type: 'button', class: 'btn primary', onclick: pass }, 'Passer ⏭'),
   );
   if (epoch) {
@@ -393,14 +401,14 @@ async function voiceTransition(key, name, epoch, next = false) {
     panel.style.setProperty('--epoch-image', `url("${image}")`);
   }
   // Intro, époques et scène du Directeur : on voit l'appel vidéo avec Kleïs.
-  const director = key === 'apres-holograms' || key.startsWith('directeur-');
+  const director = key === 'apres-holograms' || isDirector;
   const call =
     key === 'agence' || epoch || director
       ? callScreen({ epoch: epoch ?? lastEpoch ?? null, agents: callAgents, director })
       : null;
   if (call) {
     call.el.classList.add('demo-call');
-    call.speak(key.startsWith('directeur-') ? 'directeur' : 'relais');
+    call.speak(isDirector ? 'directeur' : 'relais');
     panel.prepend(call.el);
   }
   transition.replaceChildren(panel);
@@ -409,7 +417,7 @@ async function voiceTransition(key, name, epoch, next = false) {
   while (!passed && !muted) {
     if (paused) await wait(0);
     if (passed || muted) break;
-    await underVoice(narrate(key));
+    await underVoice(narrate(key, (card) => showCaption(caption, card)));
     if (!paused) break;
   }
   if (epoch && !passed) await wait(1000);

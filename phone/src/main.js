@@ -138,19 +138,12 @@ socket.on('disconnect', () => {
 
 /**
  * Le bouton lance une écoute locale qui peut continuer après la fermeture de l'interlude.
- * @param {(options: { text?: string, completion: number }) => Promise<void>} show
+ * @param {(options: import('./interlude.js').InterludeOptions) => Promise<void>} show
  * @param {Voice} key
  * @param {number} completion
  */
 function showTransition(show, key, completion) {
-  const text = NARRATION[key];
-  const closed = show({ text, completion });
-  if (text) {
-    document
-      .querySelector('.interlude .il-row')
-      ?.prepend(h('button', { type: 'button', onclick: () => narrate(key) }, '🔊 Réécouter'));
-  }
-  return closed;
+  return show({ text: NARRATION[key], completion, replay: (onCaption) => narrate(key, onCaption) });
 }
 
 /**
@@ -643,6 +636,9 @@ function endPage() {
 }
 
 function render() {
+  const epoch = state.page === 'game' && MODULE_EPOCHS[state.view?.focusedModuleId];
+  if (epoch) document.documentElement.dataset.epoch = epoch;
+  else delete document.documentElement.dataset.epoch;
   const pages = { join: joinPage, lobby: lobbyPage, game: gamePage, end: endPage };
   const scroll = window.scrollY;
   app.replaceChildren(pages[state.page]());

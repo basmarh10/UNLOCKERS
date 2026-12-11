@@ -4,8 +4,8 @@
  * L'overlay vit hors de #app : les rendus de main.js ne l'effacent pas.
  */
 import { h } from './dom.js';
-import { MAX_NARRATION_MS, stopNarration } from './narration.js';
 import { callScreen } from '../../modules/kit/call.js';
+import { followCaptions, showCaption } from '../../modules/kit/captions.js';
 
 const IMAGES = Object.freeze({
   'shanghai-1941': new URL('../../modules/kit/transitions/shanghai-1941.webp', import.meta.url)
@@ -24,22 +24,23 @@ const TITLES = Object.freeze({
 
 const STYLE = `
 .interlude{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:flex-end;
-  padding:24px 20px calc(24px + env(safe-area-inset-bottom));background:#0b0f0e center/cover no-repeat;
+  justify-content:safe flex-end;overflow:auto;
+  padding:24px 20px calc(24px + env(safe-area-inset-bottom));background:var(--ink) center/cover no-repeat;
   color:#f3ead6;animation:il-in .5s ease-out}
 .interlude::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.92) 100%)}
 .interlude > *{position:relative}
-.interlude .il-kicker{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:#c9a24a;margin:0}
+.interlude .il-kicker{font-size:.75rem;letter-spacing:.2em;text-transform:uppercase;color:var(--brass);margin:0}
 .interlude h2{font-family:var(--f-display,Georgia,serif);font-size:2.4rem;margin:.1em 0 0;line-height:1.05}
 .interlude .il-year{font-size:1.2rem;color:#e9d9b0;margin:0 0 .8em}
-.interlude .il-text{line-height:1.45;margin:0 0 1.2em;max-width:34em;overflow:auto;min-height:0}
+.interlude .voice-caption{margin-bottom:14px}
 .interlude .il-row{display:flex;gap:10px}
-.interlude button{flex:1;padding:14px;border-radius:10px;border:1px solid #c9a24a;font-size:1rem;
-  background:rgba(201,162,74,.18);color:#f3ead6}
-.interlude button.il-go{background:#c9a24a;color:#1a140b;font-weight:700}
-.interlude.il-short{justify-content:center;align-items:center;text-align:center;background:rgba(8,12,11,.94)}
+.interlude button{flex:1;padding:14px;border-radius:10px;border:1px solid var(--brass);font-size:1rem;
+  background:color-mix(in srgb,var(--brass) 18%,transparent);color:#f3ead6}
+.interlude button.il-go{background:var(--brass);color:var(--ink);font-weight:700}
+.interlude.il-short{justify-content:center;align-items:center;text-align:center;background:color-mix(in srgb,var(--ink) 94%,transparent)}
 .interlude.il-short::before{display:none}
-.interlude .il-spin{width:42px;height:42px;border-radius:50%;border:3px solid rgba(201,162,74,.25);
-  border-top-color:#c9a24a;animation:il-spin .9s linear infinite;margin:0 auto 14px}
+.interlude .il-spin{width:42px;height:42px;border-radius:50%;border:3px solid color-mix(in srgb,var(--brass) 25%,transparent);
+  border-top-color:var(--brass);animation:il-spin .9s linear infinite;margin:0 auto 14px}
 @keyframes il-in{from{opacity:0}to{opacity:1}}
 @keyframes il-spin{to{transform:rotate(360deg)}}
 .interlude .il-call{margin:0 0 14px}
@@ -49,8 +50,8 @@ const STYLE = `
 /**
  * @typedef {object} InterludeOptions
  * @property {string} [text]
- * @property {Promise<void> | number} [completion] Fin de la voix ou durée en millisecondes.
- * @property {() => Promise<void>} [replay]
+ * @property {number} [completion] Durée en millisecondes.
+ * @property {(onCaption: (card: string) => void) => Promise<void>} [replay]
  * @property {{ agents: Array<{ slot: string, name?: string }>, self?: string | null }} [call]
  *   Appel avec Kleïs affiché en petit (même scène que sur l'écran commun).
  */
@@ -77,48 +78,57 @@ function show(el, { text, completion = 2200, replay }, skipLabel, onClose = () =
   ensureStyle();
   closeInterlude();
   return new Promise((resolve) => {
-    const deadline = Date.now() + MAX_NARRATION_MS;
-    let timer = 0;
-    /** @type {Promise<void> | null} */
-    let playback = null;
+    const caption = h('p', {});
+    const captionBox = h('div', { class: 'voice-caption' }, h('small', {}, 'Kleïs'), caption);
+    const stopCaptions = text
+      ? followCaptions(text, null, (card) => showCaption(caption, card))
+      : null;
+    /** @type {Promise<void> | undefined} */
+    let playback;
     const close = () => {
       if (dismiss !== close) return;
       dismiss = null;
       window.clearTimeout(timer);
-      if (playback) stopNarration();
+      stopCaptions?.();
+      if (playback) {
+        captionBox.classList.add('is-floating');
+        document.body.append(captionBox);
+      }
       onClose();
       el.remove();
       resolve();
     };
-    /** @param {Promise<void> | number} end */
-    const waitFor = (end) => {
-      window.clearTimeout(timer);
-      const remaining = Math.max(0, deadline - Date.now());
-      if (typeof end === 'number') {
-        timer = window.setTimeout(close, Math.min(end, remaining));
-        return;
-      }
-      playback = end;
-      timer = window.setTimeout(close, remaining);
-      const finish = () => {
-        if (playback !== end) return;
-        playback = null;
-        close();
-      };
-      void end.then(finish, finish);
-    };
     dismiss = close;
     el.append(
-      ...(text ? [h('p', { class: 'il-text' }, text)] : []),
+      text && captionBox,
       h(
         'div',
         { class: 'il-row' },
-        replay && h('button', { type: 'button', onclick: () => waitFor(replay()) }, '🔊 Réécouter'),
+        text &&
+          replay &&
+          h(
+            'button',
+            {
+              type: 'button',
+              onclick: () => {
+                stopCaptions?.();
+                const reading = replay((card) => showCaption(caption, card));
+                playback = reading;
+                const finish = () => {
+                  if (playback !== reading) return;
+                  playback = undefined;
+                  if (dismiss !== close) captionBox.remove();
+                };
+                void reading.then(finish, finish);
+              },
+            },
+            '🔊 Réécouter',
+          ),
         h('button', { type: 'button', class: 'il-go', onclick: close }, skipLabel),
       ),
     );
     document.body.append(el);
-    waitFor(completion);
+    const timer = window.setTimeout(close, completion);
   });
 }
 
