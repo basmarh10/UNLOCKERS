@@ -22,7 +22,13 @@ export default [
   },
   {
     // Code exécuté dans le navigateur
-    files: ['screen/**/*.js', 'phone/**/*.js', 'modules/**/screen.js', 'modules/**/phone.js'],
+    files: [
+      'screen/**/*.js',
+      'phone/**/*.js',
+      'modules/**/screen.js',
+      'modules/**/phone.js',
+      'server/playtest/**/*.js',
+    ],
     languageOptions: { globals: { ...globals.browser } },
   },
   prettier,

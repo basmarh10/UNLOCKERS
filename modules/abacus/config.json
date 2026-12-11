@@ -1,0 +1,8 @@
+{
+  "id": "abacus",
+  "name": "Le boulier",
+  "minPlayers": 2,
+  "maxPlayers": 4,
+  "isFinal": false,
+  "epoch": "shanghai-1941"
+}

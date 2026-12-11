@@ -1,0 +1,7 @@
+{
+  "id": "override",
+  "name": "Les ordres croisés",
+  "minPlayers": 2,
+  "maxPlayers": 4,
+  "isFinal": true
+}

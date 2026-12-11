@@ -1,0 +1,8 @@
+{
+  "id": "drones",
+  "name": "Les drones",
+  "minPlayers": 2,
+  "maxPlayers": 4,
+  "isFinal": false,
+  "epoch": "neo-paris-2087"
+}
