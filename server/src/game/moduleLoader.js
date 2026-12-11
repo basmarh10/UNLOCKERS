@@ -75,6 +75,12 @@ export function validateRegistry(entries) {
  * Choisit les modules d'une partie : `count` modules normaux tirés au hasard parmi ceux
  * compatibles avec le nombre de joueurs, puis le module final (toujours en dernier).
  * S'il y a moins de modules disponibles que prévu (début du projet), on prend ce qu'il y a.
+ *
+ * Je filtre par nombre de joueurs AVANT de tirer : un module à 3 joueurs minimum ne doit
+ * jamais sortir dans une partie à 2. Attention : les tirages dépendent de l'ordre et du
+ * nombre de modules de `modules/index.js` (et, s'il y a plusieurs modules finals, le choix du
+ * final consomme aussi des tirages). Une graine ne redonne donc la même partie qu'avec le
+ * même registre de modules.
  * @param {readonly ModuleEntry[]} entries
  * @param {{ playerCount: number, rng: import('@unlockers/shared/types.js').Rng, count: number }} options
  * @returns {ModuleEntry[]}
@@ -87,6 +93,35 @@ export function pickModules(entries, { playerCount, rng, count }) {
     compatible.filter((m) => !m.config.isFinal),
     rng,
   ).slice(0, count);
+  const finals = shuffle(
+    compatible.filter((m) => m.config.isFinal),
+    rng,
+  );
+  return finals.length > 0 ? [...regular, finals[0]] : regular;
+}
+
+/** Ordre de l'histoire : Shanghai, puis Florence, puis Néo-Paris (révélation finale). */
+export const STORY_EPOCHS = Object.freeze(['shanghai-1941', 'florence-1503', 'neo-paris-2087']);
+
+/**
+ * Mode histoire (Alan, 09/12) : les énigmes suivent la trame au lieu d'être tirées au hasard.
+ * On prend, époque par époque, les modules compatibles avec le nombre de joueurs, dans l'ordre
+ * de `modules/index.js`, puis le module final. Un module sans époque (le télégramme) n'est
+ * pas joué dans ce mode. `epochs` restreint la partie (ex. une seule époque pour une démo).
+ * @param {readonly ModuleEntry[]} entries
+ * @param {{ playerCount: number, rng: import('@unlockers/shared/types.js').Rng, epochs?: readonly string[] | null }} options
+ * @returns {ModuleEntry[]}
+ */
+export function pickStory(entries, { playerCount, rng, epochs }) {
+  const wanted = STORY_EPOCHS.filter((e) => !epochs || epochs.includes(e));
+  const compatible = entries.filter(
+    (m) => playerCount >= m.config.minPlayers && playerCount <= m.config.maxPlayers,
+  );
+  /** @param {ModuleEntry} m */
+  const epochOf = (m) => /** @type {any} */ (m.config).epoch;
+  const regular = wanted.flatMap((epoch) =>
+    compatible.filter((m) => !m.config.isFinal && epochOf(m) === epoch),
+  );
   const finals = shuffle(
     compatible.filter((m) => m.config.isFinal),
     rng,

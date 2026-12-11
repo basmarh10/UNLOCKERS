@@ -4,7 +4,20 @@
   "private": true,
   "description": "Écran commun Phaser 3 + Vite (Sara ; scènes Lobby et Fin par Basma)",
   "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
   "dependencies": {
-    "@unlockers/shared": "*"
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/limelight": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1",
+    "@unlockers/shared": "*",
+    "phaser": "^3.90.0",
+    "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
   }
 }

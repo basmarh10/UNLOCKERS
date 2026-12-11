@@ -64,3 +64,45 @@ export function waitForLobby(socket, predicate, timeout = 1000) {
     socket.on('lobby:update', handler);
   });
 }
+
+/**
+ * Attend un événement qui vérifie `predicate` (ignore les précédents).
+ * @param {import('socket.io-client').Socket} socket
+ * @param {string} event
+ * @param {(payload: any) => boolean} [predicate]
+ * @param {number} [timeout]
+ */
+export function waitFor(socket, event, predicate = () => true, timeout = 1500) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${event} attendu non reçu`)), timeout);
+    const handler = (payload) => {
+      if (!predicate(payload)) return;
+      clearTimeout(timer);
+      socket.off(event, handler);
+      resolve(payload);
+    };
+    socket.on(event, handler);
+  });
+}
+
+/**
+ * Vérifie qu'un événement n'arrive PAS pendant `ms` millisecondes.
+ * @param {import('socket.io-client').Socket} socket
+ * @param {string} event
+ * @param {number} [ms]
+ */
+export function expectSilence(socket, event, ms = 150) {
+  return new Promise((resolve, reject) => {
+    const handler = (payload) => {
+      clearTimeout(timer);
+      reject(
+        new Error(`${event} reçu alors qu'il ne devait pas l'être : ${JSON.stringify(payload)}`),
+      );
+    };
+    const timer = setTimeout(() => {
+      socket.off(event, handler);
+      resolve(undefined);
+    }, ms);
+    socket.on(event, handler);
+  });
+}

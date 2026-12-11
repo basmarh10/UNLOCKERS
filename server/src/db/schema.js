@@ -2,7 +2,7 @@
 /**
  * Schéma Drizzle (SQLite). Voir « Modèle de données » dans docs/PLAN.md.
  *
- * S1 : tables `games` et `players`. `module_states` et `game_events` arrivent au S3.
+ * S1 : tables `games` et `players`. S3 : `module_states` et `game_events`.
  * Après modification : `npm run db:generate -w @unlockers/server` pour créer la migration.
  */
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
@@ -44,4 +44,37 @@ export const players = sqliteTable(
   },
   // Pas d'unicité (partie, place) : en lobby une place libérée peut être reprise.
   (table) => [index('players_game_idx').on(table.gameId)],
+);
+
+export const moduleStates = sqliteTable(
+  'module_states',
+  {
+    /** `<gameId>:<moduleId>` : un module apparaît une seule fois par partie. */
+    id: text('id').primaryKey(),
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id, { onDelete: 'cascade' }),
+    moduleId: text('module_id').notNull(),
+    /** locked | active | solved */
+    status: text('status').notNull(),
+    /** État interne du module (contient la solution : ne quitte jamais le serveur). */
+    state: text('state', { mode: 'json' }).notNull(),
+    solvedAt: integer('solved_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [index('module_states_game_idx').on(table.gameId)],
+);
+
+export const gameEvents = sqliteTable(
+  'game_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    gameId: text('game_id')
+      .notNull()
+      .references(() => games.id, { onDelete: 'cascade' }),
+    at: integer('at', { mode: 'timestamp_ms' }).notNull(),
+    /** Voir `GAME_EVENT` dans `store.js`. */
+    type: text('type').notNull(),
+    payload: text('payload', { mode: 'json' }),
+  },
+  (table) => [index('game_events_game_idx').on(table.gameId)],
 );

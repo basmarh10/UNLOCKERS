@@ -15,3 +15,6 @@ data/
 *.db
 *.db-shm
 *.db-wal
+
+# Réglages locaux de Claude Code (propres à chaque poste)
+.claude/

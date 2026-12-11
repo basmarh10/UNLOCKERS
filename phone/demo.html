@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Démo UNLOCKERS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Limelight&family=IBM+Plex+Sans:wght@400;500;600&family=Special+Elite&display=swap"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/dev.css" />
+    <link rel="stylesheet" href="/src/demo.css" />
+    <!-- Même CDN Phaser que le bac à sable. Cette page est réservée à Vite en dev. -->
+    <script defer src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js"></script>
+  </head>
+  <body class="demo-page">
+    <main class="demo">
+      <section id="demo-title" class="demo-title">
+        <form id="demo-settings" class="demo-settings">
+          <h1>Démo <span>UNLOCKERS</span></h1>
+          <div class="demo-options">
+            <label>
+              Joueurs
+              <select name="players">
+                <option value="2">2 joueurs</option>
+                <option value="3">3 joueurs</option>
+                <option value="4" selected>4 joueurs</option>
+              </select>
+            </label>
+            <label>
+              Fin
+              <select name="end">
+                <option value="win">Victoire</option>
+                <option value="lose">Échec</option>
+              </select>
+            </label>
+            <label>
+              Vitesse
+              <select name="speed">
+                <option value="1">×1</option>
+                <option value="2">×2</option>
+              </select>
+            </label>
+          </div>
+          <button type="submit" class="btn primary" disabled>Lancer la démo</button>
+          <p id="demo-start-error" class="error" role="alert" hidden></p>
+        </form>
+      </section>
+
+      <section id="demo-run" class="demo-run" hidden>
+        <header class="demo-banner">
+          <h2 id="demo-puzzle"></h2>
+          <div class="demo-hud">
+            <span id="demo-time" aria-label="Temps restant">04:00</span>
+            <span id="demo-errors" aria-label="0 erreur sur 3"></span>
+          </div>
+        </header>
+        <div class="demo-layout">
+          <div class="demo-common">
+            <section class="demo-screen" aria-label="Écran commun de l’énigme">
+              <div id="demo-stage" class="stage"></div>
+              <div id="demo-transition"></div>
+            </section>
+            <section class="demo-journal" aria-label="Journal d’actions">
+              <ol id="demo-log" role="log" aria-label="Actions de l’équipe" tabindex="0"></ol>
+            </section>
+          </div>
+          <div class="demo-team">
+            <section
+              id="demo-phones"
+              class="demo-phones"
+              aria-label="Téléphones de l’équipe"
+            ></section>
+            <section id="demo-ending" class="demo-ending card" hidden>
+              <h3 id="demo-ending-title" role="status"></h3>
+              <p id="demo-summary"></p>
+              <button id="demo-replay" class="btn primary" type="button">Rejouer</button>
+            </section>
+          </div>
+        </div>
+        <footer class="demo-controls">
+          <button id="demo-pause" class="btn" type="button">Pause</button>
+          <button id="demo-skip" class="btn" type="button">Passer l’énigme</button>
+          <button id="demo-mute" class="btn" type="button">Couper le son</button>
+        </footer>
+      </section>
+    </main>
+    <script type="module" src="/src/demo.js"></script>
+  </body>
+</html>
