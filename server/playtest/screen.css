@@ -258,50 +258,6 @@
   opacity: 0.4;
 }
 
-/* Télégramme */
-.tg-groups {
-  display: flex;
-  gap: 18px;
-}
-.tg-group {
-  background: var(--deep);
-  padding: 16px 18px;
-  font-size: 44px;
-  letter-spacing: 0.12em;
-  border-bottom: 4px solid var(--p2);
-}
-.tg-received {
-  display: flex;
-  gap: 14px;
-}
-.tg-received span {
-  width: 76px;
-  height: 86px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 48px;
-  background: #061a12;
-  color: var(--p4);
-}
-.tg-received span.empty {
-  color: #1f6b3c;
-}
-
-/* Coffre-fort */
-.vault-status {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: 260px;
-}
-.st {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 18px;
-}
-
 /* Fin */
 .end {
   align-items: center;
@@ -354,15 +310,6 @@
   }
   .stage-explain {
     display: none !important;
-  }
-  .tg-groups {
-    gap: 10px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .tg-group {
-    font-size: 32px;
-    padding: 12px;
   }
   .timer {
     font-size: 46px;

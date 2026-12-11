@@ -26,17 +26,11 @@ import pigmentsConfig from './pigments/config.json' with { type: 'json' };
 import pigmentsServer from './pigments/server.js';
 import pharmacyConfig from './pharmacy/config.json' with { type: 'json' };
 import pharmacyServer from './pharmacy/server.js';
-import telegramConfig from './telegram/config.json' with { type: 'json' };
-import telegramServer from './telegram/server.js';
 import overrideConfig from './override/config.json' with { type: 'json' };
 import overrideServer from './override/server.js';
-import vaultConfig from './vault/config.json' with { type: 'json' };
-import vaultServer from './vault/server.js';
 
 /**
- * L'ordre compte : en mode histoire (serveur), les énigmes se jouent dans cet ordre à
- * l'intérieur de chaque époque. Le télégramme n'a pas d'époque : il n'est plus joué en mode
- * histoire, mais reste ici pour les tests du serveur de Basma.
+ * En mode histoire, les énigmes suivent cet ordre dans chaque époque.
  * @type {Array<{ config: import('@unlockers/shared/types.js').ModuleConfig, server: import('@unlockers/shared/types.js').ModuleDefinition }>}
  */
 export const modules = [
@@ -49,8 +43,5 @@ export const modules = [
   { config: dronesConfig, server: dronesServer }, // Néo-Paris, drones (Alan)
   { config: melodyConfig, server: melodyServer }, // Néo-Paris, mélodie (Alan)
   { config: hologramsConfig, server: hologramsServer }, // Néo-Paris, hologrammes (Alan)
-  { config: telegramConfig, server: telegramServer }, // sans époque, hors mode histoire (Basma)
   { config: overrideConfig, server: overrideServer }, // Final, ordres croisés (Alan)
-  // Deux finals possibles : le serveur en tire un au hasard (à trancher avec Basma).
-  { config: vaultConfig, server: vaultServer }, // module final (les 3)
 ];

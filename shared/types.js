@@ -152,7 +152,7 @@
  * @typedef {object} ModuleResultPayload
  * @property {string} moduleId
  * @property {Slot | null} slot  Place qui a agi ; `null` si le résultat vient du chrono du serveur
- *   (ex. coffre-fort ouvert après 3 s de maintien simultané ; seulement `solved` ou `error`)
+ *   (ex. collision avec un drone, uniquement `solved` ou `error`)
  * @property {ActionResult} result
  */
 
@@ -242,12 +242,12 @@
  *   (`INVALID_ACTION`, aucune erreur comptée).
  * @property {(state: S, slots: Slot[]) => ModuleActionOutcome<S> | null} [tick]
  *   Optionnel. Appelé à chaque seconde de chrono (jamais pendant une pause) pour les modules
- *   actifs qui ont besoin du temps (ex. maintien de 3 s du coffre-fort). Renvoie `null` si
+ *   actifs qui ont besoin du temps (ex. pièges des ordres croisés). Renvoie `null` si
  *   rien n'a changé, sinon `{ result, state }` comme `handleAction` (`ok` = l'état a changé).
  * @property {(state: S, slots: Slot[], rng: Rng) => S} [redistribute]
  *   Optionnel. Appelé quand un joueur part pour de bon (60 s sans retour) avec les places
  *   restantes. Inutile si `viewFor` / `handleAction` se basent déjà sur `slots` ; sert aux
- *   modules dont l'état dépend des places (ex. un anneau par joueur dans le coffre-fort).
+ *   modules qui stockent les places dans leur état (ex. les ordres croisés).
  */
 
 export {};

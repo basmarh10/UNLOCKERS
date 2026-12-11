@@ -1,7 +1,0 @@
-{
-  "id": "telegram",
-  "name": "Le télégramme",
-  "minPlayers": 2,
-  "maxPlayers": 4,
-  "isFinal": false
-}

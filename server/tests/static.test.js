@@ -82,8 +82,10 @@ describe('production : fronts pas encore buildés → client de test', () => {
     expect(events.status).toBe(200);
     expect(events.text).toContain('screen:join');
     // Les solutions des modules ne sont jamais servies
-    expect((await request(server.app).get('/playtest/modules/vault/server.js')).status).toBe(404);
-    expect((await request(server.app).get('/modules/vault/server.js')).status).toBe(404);
+    expect((await request(server.app).get('/playtest/modules/override/server.js')).status).toBe(
+      404,
+    );
+    expect((await request(server.app).get('/modules/override/server.js')).status).toBe(404);
     await server.close();
   });
 

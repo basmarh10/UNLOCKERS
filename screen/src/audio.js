@@ -271,7 +271,7 @@ const AMBIENT_FADE = 0.4;
 
 /** @type {{ oscs: OscillatorNode[], gain: GainNode, epoch: string } | null} */
 let ambientVoice = null;
-/** @type {string | null} module focus sans époque (télégramme, coffre) : on garde la précédente */
+/** @type {string | null} Époque de l'ambiance, conservée pendant le module final. */
 let desiredEpoch = null;
 let desiredPlaying = true;
 let ambientDucked = false;

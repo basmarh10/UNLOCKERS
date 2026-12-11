@@ -3,9 +3,8 @@
  * Séquence de fin de GameScene (Sara) : victoire ou défaite, jouée juste avant que
  * `sceneRouter.js` ne bascule vers la scène Fin (Basma) — voir `HOLD_MS`, qui fixe ce délai.
  *
- * Victoire : flash doré, halo qui s'étend, fondu au noir. La durée totale (1700 ms) laisse le
- * temps à la lueur d'ouverture du coffre (modules/vault/screen.js#drawOpened, ~1560 ms) de
- * jouer entièrement, puisque GameScene continue d'afficher le module en focus pendant ce délai.
+ * En cas de victoire, le module final reste affiché pendant le flash doré,
+ * l'extension du halo et le fondu au noir (1700 ms).
  * Défaite : secousse caméra, flash rouge-brique, deux anneaux de choc, fondu au noir.
  *
  * Un seul flash par issue (jamais de flashs répétés) ; secousse et anneaux coupés si

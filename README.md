@@ -1,83 +1,34 @@
 # UNLOCKERS
 
-**L'escape game multijoueur : chacun a une partie de la solution, sur son propre téléphone.**
+UNLOCKERS est un escape game coopératif de deux à quatre joueurs. Un écran commun montre la scène. Chaque joueur rejoint la salle avec son téléphone et reçoit des indices ou des commandes différents. Pour avancer, les joueurs doivent se parler.
 
-Projet Web, ESME · Sara El Abassi, Alan André, Basma Rhilane
+## Les dix énigmes
 
----
+| Époque         | Parcours                                        |
+| -------------- | ----------------------------------------------- |
+| Shanghai 1941  | La pharmacie → L’autopsie → Le boulier          |
+| Florence 1503  | Le codex miroir → Les pigments → Les engrenages |
+| Néo-Paris 2087 | Les drones → La mélodie → Les hologrammes       |
+| Final          | Les ordres croisés                              |
 
-## Le concept
+Le serveur lance le mode histoire par défaut, avec quatre minutes par énigme. Régler `MODULE_DURATION=0` pour revenir au mode d’origine. [Fiches des énigmes](docs/modules/README.md)
 
-| Élément | Rôle |
-|---|---|
-| **Écran commun** (site web) | Affiche la salle et l'histoire pour tous les joueurs |
-| **Un téléphone par joueur** | On rejoint avec un code de salle ou un QR code, et chaque téléphone affiche des infos différentes |
-| **Coopération** | Les énigmes s'enchaînent d'un joueur à l'autre : personne ne peut s'échapper seul |
+## Lancer le jeu
 
-Exemple : Sara a un code → Basma en a besoin pour obtenir une clé → Alan utilise la clé pour ouvrir le coffre.
-
-## Déroulement d'une partie
-
-1. **Lancer** : le site affiche l'histoire, un code de salle et un QR code.
-2. **Rejoindre** : chaque joueur scanne le QR code avec son téléphone.
-3. **Jouer** : chaque téléphone montre des indices différents.
-4. **S'échapper** : ensemble, les joueurs résolvent les énigmes et ouvrent la porte.
-
-Au centre, un serveur synchronise tout en temps réel entre l'écran commun et les téléphones.
-
-## Briques techniques
-
-- **Temps réel** : écran et téléphones toujours synchronisés
-- **Sessions et joueurs** : créer une salle, rejoindre une partie, attribuer les rôles
-- **Base de données** : énigmes, parties et progression des joueurs
-- **Conception d'énigmes** : des énigmes qui dépendent les unes des autres
-
-## Périmètre du semestre 1
-
-- Une salle de jeu jouable
-- Plusieurs joueurs, chacun sur son téléphone
-- Quelques énigmes qui se complètent
-- Une démo à la fin
-
-Semestre 2 : une application Android reprendra le côté téléphone. Le backend doit donc pouvoir servir aussi un client mobile natif.
-
-## Démarrer
-
-Prérequis : **Node.js 22** ou plus (`.nvmrc`).
+Avec Node.js 22 ou plus, installer les dépendances et copier `.env.example` vers `.env` à la racine.
 
 ```bash
-npm install          # installe tout le monorepo
-cp .env.example .env # configuration locale
-npm run dev          # serveur + écran + téléphone
-npm run dev:mock     # faux serveur à la place du vrai
-npm test             # tests Vitest
-npm run lint         # ESLint + Prettier (npm run format pour corriger)
+npm install
+npm run dev
 ```
 
-Le contrat commun (événements, constantes, types) est dans [`shared/`](shared/) : on importe `@unlockers/shared`, jamais de nom d'événement en dur.
+Ouvrir l’écran commun sur `http://localhost:5173/`, créer une salle et se connecter avec le QR code ou le code de salle. Pour jouer sur le même Wi-Fi, mettre l’adresse du PC dans `PUBLIC_URL` (par exemple `http://192.168.1.20:5174`). Les téléphones rejoignent la partie sur le port 5174. [Bac à sable, démo et tests](docs/guide-du-code.md#lancer-et-tester-le-projet)
 
-## Équipe
+## Documentation
 
-| Rôle | Personne | Domaine |
-|---|---|---|
-| A | Basma | Backend, temps réel, architecture système |
-| B | Sara | Écran commun (Phaser) |
-| C | Alan | Téléphones et conception des énigmes |
+- [Guide du code](docs/guide-du-code.md)
+- [Histoire](docs/lore.md) et [narration](docs/narration.md)
+- [Architecture du serveur](docs/architecture.md) et [déploiement](docs/DEPLOIEMENT.md)
+- [Plan de projet](docs/PLAN.md) et [répartition de l’équipe](docs/REPARTITION.md)
 
-Détail des tâches et technos : [docs/REPARTITION.md](docs/REPARTITION.md)
-
-**Plan de référence (architecture, contrat d'événements, sprints, tests) : [docs/PLAN.md](docs/PLAN.md)**
-
-Comment c'est codé (serveur, temps réel, BDD, déploiement, schémas) : [docs/architecture.md](docs/architecture.md)
-
-## Structure du dépôt
-
-```
-UNLOCKERS/
-├── shared/     # Contrat commun : événements, constantes, types JSDoc
-├── modules/    # Un dossier par module de jeu
-├── server/     # Serveur Node.js : Express, Socket.IO, règles, SQLite (Basma)
-├── screen/     # Écran commun Phaser 3 (Sara)
-├── phone/      # Page téléphone HTML/CSS/JS (Alan)
-└── docs/       # Plan, répartition, fiches des modules
-```
+Projet Web de l’ESME. Basma Rhilane s’occupe du serveur, de la base de données et du déploiement. Sara El Abassi s’occupe de l’écran commun Phaser, de la direction artistique et des sons. Alan André s’occupe des téléphones, des dix énigmes et des voix.

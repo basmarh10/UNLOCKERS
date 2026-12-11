@@ -1,28 +1,31 @@
 # Images des énigmes
 
-> Alan. Style et méthode : [direction-artistique-enigmes.md](direction-artistique-enigmes.md) (bande dessinée noire, une palette par époque, une image de référence par époque).
+Les décors et les objets suivent un style réaliste peint. Chaque époque a sa palette et sa référence visuelle. [Direction artistique des énigmes](direction-artistique-enigmes.md)
 
 ## Images en place
 
-| Fichier | Contenu | Utilisé par |
-|---|---|---|
-| `modules/pharmacy/assets/background.webp` | Pharmacie de Shanghai la nuit (image de référence de l'époque) | pharmacie |
-| `modules/pharmacy/assets/bottle.webp` | Flacon ambré à étiquette vierge | pharmacie |
-| `modules/pharmacy/assets/stopper.webp` | Bouchon blanc, teinté par le jeu | pharmacie |
-| `modules/autopsy/assets/background.webp` | Morgue carrelée, ampoule nue | autopsie |
-| `modules/autopsy/assets/drape.webp` | Corps sous un drap sur une table | autopsie |
-| `modules/kit/backgrounds/florence-1503.webp` | Atelier de Léonard (référence de l'époque) | codex, pigments, engrenages |
-| `modules/pigments/assets/jar.webp` | Pot de pigment en terre cuite | pigments |
-| `modules/gears/assets/gear.webp` | Engrenage en bois et laiton | engrenages |
-| `modules/kit/backgrounds/neo-paris-2087.webp` | Laboratoire néon sous la tour Eiffel (référence) | drones, mélodie, hologrammes |
-| `modules/drones/assets/drone.webp` | Drone de surveillance | drones |
-| `modules/holograms/assets/hologram.webp` | Silhouette en hologramme sur socle | hologrammes |
+| Énigme             | Dossier ou fichier                                                                                                     | Contenu                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| La pharmacie       | [`modules/pharmacy/assets/`](../modules/pharmacy/assets/)                                                              | Décor de la pharmacie et flacons en cinq couleurs.          |
+| L’autopsie         | [`modules/autopsy/assets/`](../modules/autopsy/assets/)                                                                | Morgue, drap et lanterne en SVG.                            |
+| Le boulier         | [`modules/abacus/screen.js`](../modules/abacus/screen.js)                                                              | Boulier dessiné par le jeu.                                 |
+| Le codex miroir    | [`florence-1503.webp`](../modules/kit/backgrounds/florence-1503.webp) et [`drawings.js`](../modules/codex/drawings.js) | Atelier de Florence et dessins de la machine.               |
+| Les pigments       | [`modules/pigments/assets/`](../modules/pigments/assets/)                                                              | Décor, fresque et pot.                                      |
+| Les engrenages     | [`modules/gears/assets/`](../modules/gears/assets/)                                                                    | Décor et roue d’engrenage.                                  |
+| Les drones         | [`modules/drones/assets/`](../modules/drones/assets/)                                                                  | Laboratoire et drone.                                       |
+| La mélodie         | [`modules/melody/assets/background.webp`](../modules/melody/assets/background.webp)                                    | Décor de la porte musicale.                                 |
+| Les hologrammes    | [`modules/holograms/assets/`](../modules/holograms/assets/)                                                            | Décor des archives et silhouette holographique.             |
+| Les ordres croisés | [`modules/override/screen.js`](../modules/override/screen.js)                                                          | Panneau, commandes et effets de pièges dessinés par le jeu. |
 
-## Générer une nouvelle image
+Les images des sauts d’époque se trouvent dans [`modules/kit/transitions/`](../modules/kit/transitions/).
 
-1. Écrire le prompt avec le modèle du guide de style (bloc de style, palette de l'époque, sujet, contraintes).
-2. Joindre l'image de référence de l'époque.
-3. Avec Codex : `codex exec --skip-git-repo-check --image=<référence.png> -- "<prompt>"`.
-4. Optimiser : `python docs/outils/optimize.py <entrée.png> <sortie.webp> <largeur> [rogner]` (décor : 1280, objet : 256 et `rogner`).
-5. Néo-Paris (concept art peint) : `bash docs/outils/gen-paint.sh <nom.png> <prompt.txt> [référence.png]` (les images sortent dans `OUT_DIR`, par défaut `./images-generees`, à ne pas commiter).
-6. Déclarer l'image dans le `screen.js` du module (constante `IMAGES`).
+## Préparer une nouvelle image
+
+1. Décrire le rendu peint, reprendre la palette de l’époque, puis préciser le sujet, le cadrage et l’espace à laisser libre. Joindre la référence de l’époque.
+2. Pour une scène à Néo-Paris, le script [`gen-paint.sh`](outils/gen-paint.sh) reprend le bloc de style. Lui donner le nom de l’image, le fichier texte du prompt et, si besoin, les références. Utiliser des chemins absolus pour le prompt et les références, car le script se place dans son dossier de sortie.
+3. Optimiser l’image avec [`optimize.py`](outils/optimize.py). Utiliser `1280` pour la largeur d’un décor. Pour un objet détouré, utiliser `256 rogner`.
+4. Déclarer l’image à côté de celles du même module. Sur l’écran commun, les modules qui chargent des images les déclarent généralement dans `IMAGES` dans `screen.js`.
+
+```bash
+python docs/outils/optimize.py flacon.png flacon.webp 256 rogner
+```

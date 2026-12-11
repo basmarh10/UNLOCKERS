@@ -1,7 +1,7 @@
 # Architecture d'UNLOCKERS
 
 > Rédigé par Basma (rôle A : backend, temps réel, architecture).
-> Ce document décrit le système **tel qu'il est codé** au sprint S4. Les décisions de départ sont dans [PLAN.md](PLAN.md) ; ici, j'explique comment elles se traduisent dans le code, et pourquoi j'ai fait certains choix.
+> Ce document décrit le système **tel qu'il est codé**. Les décisions de départ sont dans [PLAN.md](PLAN.md) ; ici, j'explique comment elles se traduisent dans le code, et pourquoi j'ai fait certains choix.
 
 ## En une phrase
 
@@ -72,7 +72,7 @@ En résumé : `handlers.js` fait le facteur, `Game.js` fait l'arbitre. Quand j'a
 C'est la première chose que j'ai livrée (S0), avant tout le reste, pour que Sara et Alan puissent coder sans m'attendre.
 
 - `events.js` : les noms de tous les événements Socket.IO. **Personne n'écrit un nom d'événement en dur**, on importe `EVENTS.MODULE_ACTION` etc. Une faute de frappe devient une erreur d'import au lieu d'un message qui part dans le vide.
-- `constants.js` : règles par défaut (5 min, 3 erreurs, 4 modules + 1 final, 2 s entre deux changements de focus, 60 s pour revenir), statuts, codes d'erreur, alphabet des codes de salle.
+- `constants.js` : règles communes (3 erreurs, 2 s entre deux changements de focus, 60 s pour revenir) et réglages du mode d'origine (5 min, 4 énigmes puis le final), statuts, codes d'erreur, alphabet des codes de salle.
 - `types.js` : les types JSDoc (`GameState`, `PlayerView`, `ModuleDefinition`…).
 
 Un test (`shared/tests/contract.test.js`) vérifie que le contrat reste cohérent. Toute modification de `shared/` passe par une PR relue par nous trois.
@@ -90,7 +90,7 @@ Pourquoi deux ? Parce que `game:state` contient la vue écran de **tous** les mo
 
 ### Le trajet d'une action
 
-Exemple : le joueur P2 appuie sur un bouton du télégramme (le module 3, celui que j'ai fait).
+Exemple : à deux joueurs, P2 appuie sur une pièce du codex miroir.
 
 ```mermaid
 sequenceDiagram
@@ -99,7 +99,7 @@ sequenceDiagram
     participant H as handlers.js
     participant Z as Zod
     participant G as Game
-    participant M as telegram/server.js
+    participant M as codex/server.js
     participant DB as GameStore
     participant E as Écran
     participant O as Autres téléphones
@@ -122,7 +122,7 @@ sequenceDiagram
 Deux choses que j'ai apprises en codant ça :
 
 1. **Valider deux fois.** Zod vérifie la *forme* du message (est-ce que `moduleId` est un texte ?). Le contenu de `action`, lui, est validé par le module lui-même, parce que seul le module sait ce qu'est une action valide pour lui. Le moteur reste générique.
-2. **Toujours renvoyer l'état complet.** Après chaque changement, l'écran reçoit tout `game:state` et chaque téléphone tout son `player:view`, pas juste « ce qui a changé ». C'est un peu plus lourd, mais un client qui a raté un message (réseau qui coupe, téléphone en veille) se resynchronise tout seul au message suivant. Pour des parties de 5 minutes à 4 joueurs, ça ne pose aucun problème de performance.
+2. **Toujours renvoyer l'état complet.** Après chaque changement, l'écran reçoit tout `game:state` et chaque téléphone tout son `player:view`, pas juste « ce qui a changé ». C'est un peu plus lourd, mais un client qui a raté un message (réseau qui coupe, téléphone en veille) se resynchronise tout seul au message suivant. Pour des parties à 4 joueurs, ça ne pose aucun problème de performance.
 
 ## La machine à états d'une partie
 
@@ -130,7 +130,7 @@ Deux choses que j'ai apprises en codant ça :
 stateDiagram-v2
     [*] --> lobby : POST /api/games
     lobby --> playing : game:start (≥ 2 joueurs connectés)
-    playing --> won : module final résolu
+    playing --> won : Les ordres croisés résolus
     playing --> lost : chrono à 0
     playing --> lost : 3e erreur
     playing --> lost : moins de 2 joueurs
@@ -147,7 +147,7 @@ stateDiagram-v2
     }
 ```
 
-Le chrono tourne dans `handlers.js` (un `setInterval` par salle) mais c'est `Game.tick()` qui décide ce qu'il se passe à chaque seconde. Pendant une pause, le tick ne fait rien : ni le chrono ni les modules à minuterie (comme le maintien du coffre-fort) n'avancent.
+Le chrono tourne dans `handlers.js` (un `setInterval` par salle) mais c'est `Game.tick()` qui décide ce qu'il se passe à chaque seconde. Pendant une pause, le tick ne fait rien : ni le chrono ni les modules à minuterie (comme les pièges des ordres croisés) n'avancent.
 
 ## Les modules : un moteur qui ne connaît aucun module
 
@@ -166,8 +166,8 @@ export default {
 ```
 
 - Au démarrage, `validateRegistry()` vérifie chaque module du registre `modules/index.js` (fonctions présentes, `minPlayers`/`maxPlayers` cohérents, ids uniques). **Si un module est cassé, le serveur refuse de démarrer.** Je préfère une erreur claire au lancement qu'un plantage au milieu d'une démo.
-- Au lancement d'une partie, `pickModules()` tire au hasard 4 modules compatibles avec le nombre de joueurs, puis ajoute le module final (verrouillé jusqu'à ce que les 4 autres soient résolus).
-- Résultat : Alan a pu ajouter ses modules (pharmacie, autopsie, codex, pigments, engrenages, drones, mélodie, hologrammes) sans jamais toucher au serveur. Une ligne dans `modules/index.js` suffit.
+- Par défaut, `pickStory()` prend les 9 énigmes d'époque dans l'ordre du registre, puis Les ordres croisés (`override`). Une seule énigme est active à la fois, avec 240 s par énigme. Avec `MODULE_DURATION=0`, `pickModules()` tire 4 énigmes compatibles au hasard et le final s'ouvre après leur résolution.
+- Résultat : Alan a pu ajouter ses modules (pharmacie, autopsie, boulier, codex, pigments, engrenages, drones, mélodie, hologrammes, ordres croisés) sans jamais toucher au serveur. Une ligne dans `modules/index.js` suffit.
 
 Le côté client suit la même idée : l'écran et le téléphone chargent automatiquement tous les `modules/*/screen.js` et `modules/*/phone.js` avec `import.meta.glob` de Vite. Par contre, **`server.js` n'est jamais importé côté client**, puisqu'il contient les solutions.
 
@@ -315,7 +315,7 @@ flowchart TB
 ## Tests et CI
 
 - **Vitest** pour tout. Les règles (`Game`), le chargeur de modules, les salles, l'API, la base et le mock ont chacun leur fichier de test.
-- **Tests d'intégration Socket.IO** avec de vrais faux clients : lobby à 2, pause/reconnexion, et une partie complète à 4 téléphones qui va jusqu'à l'ouverture du coffre-fort (`fullgame.socket.test.js`). Pour que ça aille vite, `createServer({ tickMs })` accélère le chrono : une partie de 5 minutes se joue en quelques millisecondes.
+- **Tests d'intégration Socket.IO** avec de vrais faux clients : lobby à 2, pause/reconnexion, et une partie à 4 téléphones qui résout la pharmacie puis Les ordres croisés (`fullgame.socket.test.js`). Pour que ça aille vite, `createServer({ tickMs })` accélère le chrono : une partie de 5 minutes se joue en quelques millisecondes.
 - Chaque module a ses propres tests, écrits par son auteur.
 - **GitHub Actions** (`.github/workflows/ci.yml`) : `npm ci`, `npm run lint`, `npm test` à chaque PR. `main` est protégée : CI verte + une relecture obligatoires.
 

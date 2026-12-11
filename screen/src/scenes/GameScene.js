@@ -68,15 +68,12 @@ const PLACES = {
   'florence-1503': 'Bottega di Leonardo · Florence · 1503',
   'neo-paris-2087': 'Laboratoire du Cartographe · Néo-Paris · 2087',
 };
-/** Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran (voir dev-stage.js). */
-const OFFSETS = { telegram: { x: 220, y: 150 } };
 
 /** Rouge échec de la maquette noir et or (docs/maquettes/*.pdf) : chrono en alerte, ronds
  * d'erreur, « SIGNAL PERDU ». */
 const COLOR_ALERT = '#ff3e5e';
 const COLOR_ALERT_HEX = 0xff3e5e;
-/** Couleurs des places (docs/modules/README.md, « Personnages et places » ; même table que
- * EndScene.js/modules/vault/screen.js — dupliquée ici, GameScene.js n'importe pas ces fichiers). */
+/** Couleurs des places (docs/modules/README.md, « Personnages et places »). */
 const SLOT_COLORS = { P1: '#3EF0FF', P2: '#FFD23E', P3: '#FF3EA5', P4: '#3EFF8B' };
 /** Noms de code par place (docs/modules/README.md). */
 const AGENT_NAMES = { P1: 'Byte', P2: 'Crochet', P3: 'Mèche', P4: 'Vigie' };
@@ -259,9 +256,8 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (payload.result === 'solved') {
         this.cameras.main.flash(300, 111, 174, 151);
-        // Le coffre-fort est la dernière énigme : "game:over" (victoire) suit tout de suite,
-        // jouer "résolu" en plus ferait un doublon avec la victoire.
-        if (payload.moduleId !== 'vault') playSolved();
+        // Le module final déclenche directement le son de victoire.
+        if (payload.moduleId !== 'override') playSolved();
       }
       SCREENS[payload.moduleId]?.onResult?.(this, payload);
     };
@@ -352,9 +348,7 @@ export class GameScene extends Phaser.Scene {
     const bg = this.add.graphics();
     bg.fillGradientStyle(0x14201d, 0x14201d, 0x070b0a, 0x070b0a, 1);
     bg.fillRect(0, 0, W, H);
-    // Coin bas-gauche : dégagé de la jauge du coffre-fort (SIDEBAR_X=730) et du papier du
-    // télégramme (0..740 avec son décalage, voir OFFSETS.telegram), contrairement à l'ancienne
-    // position (830, 300).
+    // Boussole décorative dans le coin inférieur gauche.
     drawCompass(this.add.graphics(), 110, 470, 42, 0xc9a24a, 0.18);
 
     if (this.textures.exists(VIGNETTE_TEXTURE_KEY)) this.textures.remove(VIGNETTE_TEXTURE_KEY);
@@ -634,8 +628,8 @@ export class GameScene extends Phaser.Scene {
     this.pausePanel.setVisible(paused);
     if (paused && pausedChanged) this.rebuildPausedPanel();
     if (!this.endSequencePlayed) {
-      // Télégramme et coffre gardent l'ambiance précédente. Pas d'ambiance pendant une
-      // pause (joueur déconnecté) ni pendant la mélodie (il faut entendre les téléphones).
+      // Le module final garde l'ambiance précédente.
+      // On coupe l'ambiance pendant une pause ou pendant la mélodie.
       if (module) setAmbientEpoch(MODULE_EPOCHS[module.id]);
       setAmbientPlaying(!paused && module?.id !== 'melody');
     }
@@ -654,7 +648,7 @@ export class GameScene extends Phaser.Scene {
         this.renderWith(id, SCREENS[id].render, view);
       }
     } else if (!this.owned.has(id)) {
-      // Pas de screen.js pour ce module (ex. le coffre-fort, pas encore livré) : repère visuel.
+      // Affiche un repère quand le module n'a pas de rendu écran.
       this.renderWith(id, () => {
         this.add
           .text(W / 2, H / 2, `${MODULE_NAMES[id] ?? id}\n— écran à venir`, {
@@ -672,8 +666,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Appelle `renderFn(this, view)`, range les objets qu'elle vient d'ajouter sous `id`
-   * (profondeur, décalage éventuel), comme `phone/src/dev-stage.js#renderModule`.
+   * Range les objets ajoutés par `renderFn(this, view)` sous l'id du module.
    * @param {string} id
    * @param {(scene: this, view: any) => void} renderFn
    * @param {any} [view]
@@ -682,12 +675,10 @@ export class GameScene extends Phaser.Scene {
     const before = new Set(this.children.list);
     renderFn(this, view);
     const objects = this.owned.get(id) ?? new Set();
-    const offset = OFFSETS[id];
     for (const obj of this.children.list) {
       if (before.has(obj)) continue;
       objects.add(obj);
       obj.setDepth?.(MODULE_DEPTH);
-      if (offset) obj.setPosition?.(obj.x + offset.x, obj.y + offset.y);
     }
     this.owned.set(id, objects);
   }

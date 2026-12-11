@@ -1,7 +1,0 @@
-{
-  "id": "vault",
-  "name": "Le coffre-fort",
-  "minPlayers": 2,
-  "maxPlayers": 4,
-  "isFinal": true
-}

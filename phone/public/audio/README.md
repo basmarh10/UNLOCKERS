@@ -16,8 +16,7 @@ La fausse Kleïs (`fausse-kleis.mp3`) : Victoria, puis
 Les MP3 portent le nom de leur clé, par exemple `agence.mp3`, `apres-pharmacy.mp3`
 et `victoire.mp3`. Les textes sans balises sont dans
 [`docs/outils/narration-relais.json`](../../../docs/outils/narration-relais.json).
-Le script balisé (v10, 09/12) est le fichier de travail d'Alan. La clé historique
-`telegram` est conservée dans le code sans enregistrement.
+Le script balisé (v10, 09/12) est le fichier de travail d'Alan.
 
 Si la lecture du MP3 échoue, le téléphone essaie la synthèse vocale du navigateur.
 

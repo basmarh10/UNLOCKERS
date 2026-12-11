@@ -163,7 +163,7 @@ export function registerHandlers(
       if (game.isPaused) return; // chrono gelé pendant une pause
       const ended = game.tick();
       io.to(room.code).emit(EVENTS.GAME_TICK, { timeLeft: game.timeLeft });
-      // Résultats produits par le chrono d'un module (ex. coffre-fort ouvert après 3 s).
+      // Résultats du chrono d'un module (ex. collision avec un drone).
       // Un `ok` (compte à rebours qui avance) ne passe que par game:state / player:view :
       // pas de module:result, sinon animations et vibrations à chaque seconde.
       for (const { moduleId, result } of game.tickResults) {

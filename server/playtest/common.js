@@ -40,8 +40,7 @@ export const AGENTS = {
 /** Nom affiché de chaque module connu. */
 export const MODULE_NAMES = {
   pharmacy: 'La pharmacie',
-  telegram: 'Le télégramme',
-  vault: 'Coffre-fort',
+  override: 'Les ordres croisés',
   wires: 'Boîtier à fils',
   keypad: 'Digicode',
   lasers: 'Miroirs laser',

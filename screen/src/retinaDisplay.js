@@ -4,7 +4,7 @@ import Phaser from 'phaser';
 /**
  * Rendu net sur Retina / grand écran, sans changer les coordonnées 960×540 dont dépendent
  * `scene.scale.width/height` (lu par `EndScene.js` (Basma) et `endSequence.js`), ni celles,
- * câblées en dur, de `GameScene.js` et des 10 modules (ex. `vault/screen.js`).
+ * câblées en dur, de `GameScene.js` et des modules (par exemple `override/screen.js`).
  *
  * Un zoom de caméra seul ne suffit pas : chaque `Text` Phaser est rastérisé à sa propre
  * résolution (1 par défaut), indépendante du zoom — zoomer agrandit donc une image déjà
