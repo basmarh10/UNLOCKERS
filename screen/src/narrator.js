@@ -125,7 +125,8 @@ function buildSubtitle() {
     .relay-subtitle small { display: block; font-size: 14px; }
     .relay-subtitle .relay-name { color: var(--relay-accent); font-weight: 600; }
     /* Appel plus petit et centré : on voit encore le décor derrière. */
-    .relay-call {
+    /* Deux classes : sinon .call (kit) impose position: relative et l'appel écrase le canvas. */
+    .call.relay-call {
       position: fixed; z-index: 40; top: 8vh; left: 50%; transform: translateX(-50%);
       width: min(880px, 72vw); height: 60vh;
     }
