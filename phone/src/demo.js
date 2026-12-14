@@ -6,17 +6,16 @@ import { modules } from '../../modules/index.js';
 import { playPads, sfx } from '../../modules/kit/audio.js';
 import { EPOCH_MUSIC, EPOCH_TENSION } from '../../modules/kit/music.js';
 import { createRng } from '../../modules/kit/rng.js';
-import { SYMBOLS } from '../../modules/vault/server.js';
 import { h } from './dom.js';
 import { MODULE_EPOCHS, PHONE_MODULES } from './modules.js';
 import { NARRATION, narrate, narrateIfIdle, stopNarration } from './narration.js';
 import { callScreen } from '../../modules/kit/call.js';
+import { showCaption, splitCaptions } from '../../modules/kit/captions.js';
 
 /** @typedef {import('@unlockers/shared/types.js').Slot} Slot */
 /** @typedef {import('@unlockers/shared/types.js').ModuleActionOutcome<any>} Outcome */
 /** @typedef {import('@unlockers/shared/types.js').GameOverPayload} GameOver */
 /** @typedef {(typeof modules)[number]} Puzzle */
-/** @typedef {import('../../modules/vault/server.js').VaultState} VaultState */
 /**
  * @typedef {{
  *   type: 'administer', bottle: number, doses: number
@@ -29,8 +28,8 @@ import { callScreen } from '../../modules/kit/call.js';
  *   | { type: 'move', dir: string }
  *   | { type: 'submit', notes: number[] }
  *   | { type: 'accuse', founder: number }
- *   | { type: 'turn', dir: 1 | -1 }
- *   | { type: 'hold', down: boolean }} Action
+ *   | { type: 'turn', control: string, dir: 1 | -1 }
+ *   | { type: 'lock', control: string }} Action
  */
 /** @typedef {[Slot, Action]} Turn */
 
@@ -334,9 +333,9 @@ function describe(action) {
     case 'accuse':
       return `accuse le fondateur ${action.founder}`;
     case 'turn':
-      return `tourne son anneau ${action.dir === 1 ? 'à droite' : 'à gauche'}`;
-    case 'hold':
-      return action.down ? 'maintient le verrou' : 'relâche le verrou';
+      return 'règle sa commande';
+    case 'lock':
+      return 'valide sa commande';
   }
 }
 
@@ -379,6 +378,8 @@ async function voiceTransition(key, name, epoch, next = false) {
     closeTransition();
   };
   skipTransition = pass;
+  const isDirector = key.startsWith('directeur-');
+  const caption = h('p', {}, splitCaptions(NARRATION[key])[0] ?? '');
   const panel = h(
     'section',
     {
@@ -387,7 +388,12 @@ async function voiceTransition(key, name, epoch, next = false) {
     },
     next && h('p', {}, 'Énigme suivante'),
     h('h3', {}, name),
-    h('p', { class: 'demo-voice-text' }, NARRATION[key]),
+    h(
+      'div',
+      { class: 'voice-caption' },
+      h('small', {}, isDirector ? 'Le Directeur' : 'Kleïs'),
+      caption,
+    ),
     h('button', { type: 'button', class: 'btn primary', onclick: pass }, 'Passer ⏭'),
   );
   if (epoch) {
@@ -395,14 +401,14 @@ async function voiceTransition(key, name, epoch, next = false) {
     panel.style.setProperty('--epoch-image', `url("${image}")`);
   }
   // Intro, époques et scène du Directeur : on voit l'appel vidéo avec Kleïs.
-  const director = key === 'apres-holograms' || key.startsWith('directeur-');
+  const director = key === 'apres-holograms' || isDirector;
   const call =
     key === 'agence' || epoch || director
       ? callScreen({ epoch: epoch ?? lastEpoch ?? null, agents: callAgents, director })
       : null;
   if (call) {
     call.el.classList.add('demo-call');
-    call.speak(key.startsWith('directeur-') ? 'directeur' : 'relais');
+    call.speak(isDirector ? 'directeur' : 'relais');
     panel.prepend(call.el);
   }
   transition.replaceChildren(panel);
@@ -411,7 +417,7 @@ async function voiceTransition(key, name, epoch, next = false) {
   while (!passed && !muted) {
     if (paused) await wait(0);
     if (passed || muted) break;
-    await underVoice(narrate(key));
+    await underVoice(narrate(key, (card) => showCaption(caption, card)));
     if (!paused) break;
   }
   if (epoch && !passed) await wait(1000);
@@ -441,23 +447,6 @@ function wrongTurn([slot, action], offset) {
     default:
       throw new Error('Action de démonstration inconnue');
   }
-}
-
-/** @param {VaultState} state @param {Slot[]} slots @returns {Turn[]} */
-function vaultTurns(state, slots) {
-  /** @type {Turn[]} */
-  const turns = [];
-  for (const slot of slots) {
-    const ring = state.rings[slot];
-    if (!ring) throw new Error(`Anneau absent pour ${slot}`);
-    const forward = (ring.target - ring.position + SYMBOLS.length) % SYMBOLS.length;
-    const dir = forward <= SYMBOLS.length / 2 ? 1 : -1;
-    const count = dir === 1 ? forward : SYMBOLS.length - forward;
-    for (let i = 0; i < count; i += 1) turns.push([slot, { type: 'turn', dir }]);
-  }
-  // Chaque appui reste actif jusqu'à ce que le tick valide le maintien commun.
-  for (const slot of slots) turns.push([slot, { type: 'hold', down: true }]);
-  return turns;
 }
 
 /**
@@ -623,7 +612,7 @@ async function playPuzzle(puzzle, slots, rng, index, total, lose) {
   skippable = true;
   updateControls();
   const voice = /** @type {keyof typeof NARRATION} */ (id);
-  if (voice !== 'telegram' && NARRATION[voice] && !muted) await voiceTransition(voice, name);
+  if (NARRATION[voice] && !muted) await voiceTransition(voice, name);
   for (let tick = 0; !skipRequested && timeLeft > 0 && !solved && errors < MAX_ERRORS; tick += 1) {
     if (tick % ACTION_TICKS === 0) {
       /** @type {Turn | undefined} */
@@ -632,11 +621,11 @@ async function playPuzzle(puzzle, slots, rng, index, total, lose) {
         const correct = solve(id, state, slots)[0];
         turn = correct && wrongTurn(correct, mistakes - 1);
         mistakes -= 1;
-      } else if (id === 'override') {
-        // Final : on recalcule à chaque coup, car les pièges changent la donne en cours de route.
+      } else if (isFinal) {
+        // Les pièges peuvent changer la solution à chaque coup.
         turn = solve(id, state, slots)[0];
       } else {
-        turns ??= id === 'vault' ? vaultTurns(state, slots) : solve(id, state, slots);
+        turns ??= solve(id, state, slots);
         turn = turns.shift();
       }
       if (turn) {

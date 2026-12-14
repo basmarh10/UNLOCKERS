@@ -1,6 +1,7 @@
 // @ts-check
 import Phaser from 'phaser';
 import { EVENTS, GAME_STATUS, MODULE_STATUS } from '@unlockers/shared';
+import { themeFor } from '../epochTheme.js';
 import { playEndSequence } from './endSequence.js';
 import {
   playError,
@@ -68,15 +69,12 @@ const PLACES = {
   'florence-1503': 'Bottega di Leonardo · Florence · 1503',
   'neo-paris-2087': 'Laboratoire du Cartographe · Néo-Paris · 2087',
 };
-/** Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran (voir dev-stage.js). */
-const OFFSETS = { telegram: { x: 220, y: 150 } };
 
 /** Rouge échec de la maquette noir et or (docs/maquettes/*.pdf) : chrono en alerte, ronds
  * d'erreur, « SIGNAL PERDU ». */
 const COLOR_ALERT = '#ff3e5e';
 const COLOR_ALERT_HEX = 0xff3e5e;
-/** Couleurs des places (docs/modules/README.md, « Personnages et places » ; même table que
- * EndScene.js/modules/vault/screen.js — dupliquée ici, GameScene.js n'importe pas ces fichiers). */
+/** Couleurs des places (docs/modules/README.md, « Personnages et places »). */
 const SLOT_COLORS = { P1: '#3EF0FF', P2: '#FFD23E', P3: '#FF3EA5', P4: '#3EFF8B' };
 /** Noms de code par place (docs/modules/README.md). */
 const AGENT_NAMES = { P1: 'Byte', P2: 'Crochet', P3: 'Mèche', P4: 'Vigie' };
@@ -191,6 +189,7 @@ export class GameScene extends Phaser.Scene {
     /** @type {number | null} dernière seconde où le tic-tac a joué, pour ne jamais le doubler */
     this.lastTickedSecond = null;
     this.hudReady = false;
+    this.theme = undefined;
     // Repart de zéro à chaque lancement de la scène (ex. « Rejouer ») : les objets d'un
     // module affichés lors d'une partie précédente sont déjà détruits par Phaser au
     // shutdown, mais les références qu'on en gardait ici doivent l'être aussi.
@@ -199,6 +198,7 @@ export class GameScene extends Phaser.Scene {
     this.drawnKey = '';
     this.endSequencePlayed = false;
     resetNarration();
+    setCallContext([], null);
     /** @type {string | null} Dernière énigme active, conservée pendant la révélation. */
     this.narrationFocus = null;
     /** @type {string | undefined} */
@@ -259,9 +259,8 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (payload.result === 'solved') {
         this.cameras.main.flash(300, 111, 174, 151);
-        // Le coffre-fort est la dernière énigme : "game:over" (victoire) suit tout de suite,
-        // jouer "résolu" en plus ferait un doublon avec la victoire.
-        if (payload.moduleId !== 'vault') playSolved();
+        // Le module final déclenche directement le son de victoire.
+        if (payload.moduleId !== 'override') playSolved();
       }
       SCREENS[payload.moduleId]?.onResult?.(this, payload);
     };
@@ -349,13 +348,8 @@ export class GameScene extends Phaser.Scene {
    * scintillement (désactivé si `prefers-reduced-motion`) — repris de `dev-stage.js`.
    */
   buildBackdrop() {
-    const bg = this.add.graphics();
-    bg.fillGradientStyle(0x14201d, 0x14201d, 0x070b0a, 0x070b0a, 1);
-    bg.fillRect(0, 0, W, H);
-    // Coin bas-gauche : dégagé de la jauge du coffre-fort (SIDEBAR_X=730) et du papier du
-    // télégramme (0..740 avec son décalage, voir OFFSETS.telegram), contrairement à l'ancienne
-    // position (830, 300).
-    drawCompass(this.add.graphics(), 110, 470, 42, 0xc9a24a, 0.18);
+    this.backdrop = this.add.graphics();
+    this.applyTheme();
 
     if (this.textures.exists(VIGNETTE_TEXTURE_KEY)) this.textures.remove(VIGNETTE_TEXTURE_KEY);
     const tex = this.textures.createCanvas(VIGNETTE_TEXTURE_KEY, W, H);
@@ -381,9 +375,21 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** @param {string} [epoch] */
+  applyTheme(epoch) {
+    const theme = themeFor(epoch);
+    if (theme === this.theme) return;
+    this.theme = theme;
+    const [top, bottom] = theme.bg;
+    this.backdrop.clear().fillStyle(bottom).fillGradientStyle(top, top, bottom, bottom, 1);
+    this.backdrop.fillRect(0, 0, W, H);
+    drawCompass(this.backdrop, 110, 470, 42, theme.accent, 0.18);
+    if (this.hudReady) this.title.setColor(theme.accentCss);
+  }
+
   buildHud() {
     this.title = this.add
-      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: '#c9a24a' })
+      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: this.theme.accentCss })
       .setDepth(HUD_DEPTH);
     // Fond sombre derrière le lieu : sans lui, peu lisible sur les modules à fond clair
     // (hologrammes, mélodie, drones, pigments). Redimensionné après chaque `setText`.
@@ -595,6 +601,7 @@ export class GameScene extends Phaser.Scene {
 
     const module =
       state.modules.find((m) => m.id === state.focusedModuleId) ?? state.modules.at(-1);
+    this.applyTheme(module && MODULE_EPOCHS[module.id]);
     if (module) {
       const view = /** @type {any} */ (module.view);
       const genericName = MODULE_NAMES[module.id] ?? view?.name ?? module.id;
@@ -634,8 +641,8 @@ export class GameScene extends Phaser.Scene {
     this.pausePanel.setVisible(paused);
     if (paused && pausedChanged) this.rebuildPausedPanel();
     if (!this.endSequencePlayed) {
-      // Télégramme et coffre gardent l'ambiance précédente. Pas d'ambiance pendant une
-      // pause (joueur déconnecté) ni pendant la mélodie (il faut entendre les téléphones).
+      // Le module final garde l'ambiance précédente.
+      // On coupe l'ambiance pendant une pause ou pendant la mélodie.
       if (module) setAmbientEpoch(MODULE_EPOCHS[module.id]);
       setAmbientPlaying(!paused && module?.id !== 'melody');
     }
@@ -654,7 +661,7 @@ export class GameScene extends Phaser.Scene {
         this.renderWith(id, SCREENS[id].render, view);
       }
     } else if (!this.owned.has(id)) {
-      // Pas de screen.js pour ce module (ex. le coffre-fort, pas encore livré) : repère visuel.
+      // Affiche un repère quand le module n'a pas de rendu écran.
       this.renderWith(id, () => {
         this.add
           .text(W / 2, H / 2, `${MODULE_NAMES[id] ?? id}\n— écran à venir`, {
@@ -672,8 +679,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Appelle `renderFn(this, view)`, range les objets qu'elle vient d'ajouter sous `id`
-   * (profondeur, décalage éventuel), comme `phone/src/dev-stage.js#renderModule`.
+   * Range les objets ajoutés par `renderFn(this, view)` sous l'id du module.
    * @param {string} id
    * @param {(scene: this, view: any) => void} renderFn
    * @param {any} [view]
@@ -682,12 +688,10 @@ export class GameScene extends Phaser.Scene {
     const before = new Set(this.children.list);
     renderFn(this, view);
     const objects = this.owned.get(id) ?? new Set();
-    const offset = OFFSETS[id];
     for (const obj of this.children.list) {
       if (before.has(obj)) continue;
       objects.add(obj);
       obj.setDepth?.(MODULE_DEPTH);
-      if (offset) obj.setPosition?.(obj.x + offset.x, obj.y + offset.y);
     }
     this.owned.set(id, objects);
   }

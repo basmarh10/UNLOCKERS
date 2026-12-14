@@ -9,6 +9,7 @@
  * Phaser est chargé par dev.html depuis un CDN (aucune dépendance ajoutée au projet).
  */
 import { MODULE_EPOCHS, MODULE_NAMES } from './modules.js';
+import { themeFor } from '../../screen/src/epochTheme.js';
 
 /** Lieu affiché sous le titre, selon l'époque du module (config.json). */
 const PLACES = {
@@ -17,7 +18,6 @@ const PLACES = {
   'neo-paris-2087': 'Laboratoire du Cartographe  ·  Néo-Paris  ·  2087',
 };
 
-import vaultPreview from './vault-preview.js';
 import { hiDpi } from '../../modules/kit/hidpi.js';
 
 /** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
@@ -30,19 +30,11 @@ for (const [path, mod] of Object.entries(screenFiles)) {
   const onResult = mod.onResult ?? mod.default?.onResult;
   if (typeof render === 'function') SCREENS[path.split('/').at(-2) ?? path] = { render, onResult };
 }
-// Le coffre-fort n'a pas encore d'écran (partie de Sara) : aperçu de test en attendant.
-if (!SCREENS.vault) SCREENS.vault = { render: vaultPreview.render };
 /** Titre de l'acte pour les modules du lore (docs/lore.md), sinon le nom du module. */
 const TITLES = { pharmacy: 'ACTE I  ·  LE PATIENT DE LA CHAMBRE 12' };
-/**
- * Où poser les modules qui dessinent depuis (0, 0) au lieu de prendre tout l'écran.
- * Le télégramme (Basma) fait 520 × 260 : on le centre.
- */
-const OFFSETS = { telegram: { x: 220, y: 150 } };
 const ENDINGS = {
   won: {
     title: 'ANOMALIE NEUTRALISÉE',
-    color: '#6fae97',
     text: "Le noyau s'arrête et le compteur d'anomalies retombe à zéro. Shanghai, Florence, Néo-Paris : l'histoire reprend son cours. Le Directeur a disparu dans la ligne, mais on sait qui il est.",
   },
   lost: {
@@ -58,6 +50,10 @@ const FONT_DISPLAY = 'Limelight, Georgia, serif';
 const FONT_DOC = "'Special Elite', 'Courier New', monospace";
 const FONT_BODY = "'IBM Plex Sans', 'Segoe UI', sans-serif";
 const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** @param {string} name */
+const cssColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** @param {string} color */
+const colorNumber = (color) => parseInt(color.slice(1), 16);
 
 /** @type {any} */
 let scene = null;
@@ -94,10 +90,7 @@ class StageScene extends Phaser.Scene {
   }
 
   create() {
-    const bg = this.add.graphics();
-    bg.fillGradientStyle(0x14201d, 0x14201d, 0x070b0a, 0x070b0a, 1);
-    bg.fillRect(0, 0, W, H);
-    drawCompass(this.add.graphics(), 830, 300, 60, 0xc9a24a, 0.18);
+    this.backdrop = this.add.graphics();
 
     // Le module dessine ici (conteneur à lui), entre le fond et le vignettage.
     this.moduleDepth = 5;
@@ -112,7 +105,7 @@ class StageScene extends Phaser.Scene {
     this.add.image(W / 2, H / 2, 'vignette').setDepth(10);
 
     this.title = this.add
-      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px', color: '#c9a24a' })
+      .text(28, 26, '', { fontFamily: FONT_DISPLAY, fontSize: '19px' })
       .setDepth(20);
     this.timer = this.add
       .text(W - 28, 18, '', { fontFamily: FONT_DISPLAY, fontSize: '34px', color: '#e8dcc0' })
@@ -137,7 +130,22 @@ class StageScene extends Phaser.Scene {
       });
     }
     scene = this;
+    this.applyTheme(document.documentElement.dataset.epoch);
     apply();
+  }
+
+  /** @param {string} [epoch] */
+  applyTheme(epoch) {
+    const theme = themeFor(epoch);
+    if (this.theme === theme) return;
+    this.theme = theme;
+    const [top, bottom] = theme.bg;
+    this.alert = colorNumber(cssColor('--lacquer'));
+    this.jade = cssColor('--jade');
+    this.backdrop.clear().fillStyle(bottom).fillGradientStyle(top, top, bottom, bottom, 1);
+    this.backdrop.fillRect(0, 0, W, H);
+    drawCompass(this.backdrop, 830, 300, 60, theme.accent, 0.18);
+    this.title.setColor(theme.accentCss);
   }
 }
 
@@ -156,12 +164,10 @@ function renderModule(id, view) {
   const before = new Set(scene.children.list);
   SCREENS[id].render(scene, view);
   const objects = owned.get(id) ?? new Set();
-  const offset = OFFSETS[id];
   for (const obj of scene.children.list) {
     if (before.has(obj)) continue;
     objects.add(obj);
     obj.setDepth?.(scene.moduleDepth);
-    if (offset) obj.setPosition?.(obj.x + offset.x, obj.y + offset.y);
   }
   for (const obj of objects) if (!obj.scene) objects.delete(obj); // détruits par le module
   owned.set(id, objects);
@@ -171,13 +177,14 @@ function renderModule(id, view) {
 function apply() {
   if (!scene || !latest.state) return;
   const s = latest.state;
+  scene.applyTheme(document.documentElement.dataset.epoch);
   scene.timer.setText(formatTime(s.timeLeft));
   scene.timer.setColor(s.timeLeft <= 30 ? '#e0624f' : '#e8dcc0');
   scene.lamps.clear();
   for (let i = 0; i < s.maxErrors; i += 1) {
     const x = W - 40 - (s.maxErrors - 1 - i) * 22;
-    scene.lamps.lineStyle(2, 0xb3362b, 1).strokeCircle(x, 70, 7);
-    if (i < s.errors) scene.lamps.fillStyle(0xb3362b, 1).fillCircle(x, 70, 7);
+    scene.lamps.lineStyle(2, scene.alert, 1).strokeCircle(x, 70, 7);
+    if (i < s.errors) scene.lamps.fillStyle(scene.alert, 1).fillCircle(x, 70, 7);
   }
 
   const module =
@@ -206,15 +213,15 @@ function showEnding(over) {
   const o = scene.overlay;
   o.add(scene.add.rectangle(W / 2, H / 2, W, H, 0x050807, 0.84));
   const frame = scene.add.graphics();
-  frame.lineStyle(1, 0xc9a24a, 0.6).strokeRect(110, 110, W - 220, H - 210);
-  drawCompass(frame, W / 2, 150, 20, 0xc9a24a, 0.6);
+  frame.lineStyle(1, scene.theme.accent, 0.6).strokeRect(110, 110, W - 220, H - 210);
+  drawCompass(frame, W / 2, 150, 20, scene.theme.accent, 0.6);
   o.add(frame);
   o.add(
     scene.add
       .text(W / 2, 200, ending.title, {
         fontFamily: FONT_DISPLAY,
         fontSize: '30px',
-        color: ending.color,
+        color: over.result === 'won' ? scene.jade : ending.color,
       })
       .setOrigin(0.5),
   );
@@ -255,7 +262,7 @@ export function mountStage(parent) {
         parent,
         width: W,
         height: H,
-        backgroundColor: '#0f1716',
+        backgroundColor: cssColor('--ink'),
         scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
         scene: [StageScene],
       }),
@@ -271,6 +278,10 @@ export function mountStage(parent) {
 /** @param {any} state game:state */
 export function showState(state) {
   latest.state = state;
+  const moduleId = state.focusedModuleId ?? state.modules.at(-1)?.id;
+  const epoch = MODULE_EPOCHS[moduleId];
+  if (epoch) document.documentElement.dataset.epoch = epoch;
+  else delete document.documentElement.dataset.epoch;
   apply();
 }
 
@@ -285,17 +296,18 @@ export function showTime(timeLeft) {
 }
 
 /**
- * Réaction à `module:result`. Le module reçoit le payload complet
- * `{ moduleId, slot, result }` (c'est ce qu'attend le télégramme de Basma).
+ * Transmet le résultat au module concerné.
  * @param {{ moduleId: string, slot: string, result: 'ok' | 'error' | 'solved' }} payload
  */
 export function showResult(payload) {
   if (!scene) return;
   if (payload.result === 'error') {
     if (!calm()) scene.cameras.main.shake(320, 0.014);
-    scene.cameras.main.flash(260, 179, 54, 43);
-  } else if (payload.result === 'solved') {
-    scene.cameras.main.flash(300, 111, 174, 151);
+  }
+  if (payload.result === 'error' || payload.result === 'solved') {
+    const color = payload.result === 'error' ? scene.alert : colorNumber(scene.jade);
+    const { r, g, b } = Phaser.Display.Color.IntegerToRGB(color);
+    scene.cameras.main.flash(payload.result === 'error' ? 260 : 300, r, g, b);
   }
   SCREENS[payload.moduleId]?.onResult?.(scene, payload);
 }
@@ -310,13 +322,14 @@ export function showOver(over) {
 export function resetStage() {
   latest = { state: null, over: null };
   drawnKey = '';
+  delete document.documentElement.dataset.epoch;
   if (scene) {
+    scene.applyTheme();
     scene.overlay.removeAll(true);
     // Les modules gardent leurs objets sur la scène : on les détruit tous pour repartir à neuf.
     for (const objects of owned.values()) for (const obj of objects) obj.destroy?.(true);
     owned.clear();
     scene.__pharmacyLayer = null;
-    scene.telegramModule = null;
     scene.title.setText('');
     scene.place.setText('');
     scene.timer.setText('');

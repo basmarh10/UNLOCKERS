@@ -1,6 +1,7 @@
 {
   "id": "override",
   "name": "Les ordres croisés",
+  "epoch": "neo-paris-2087",
   "minPlayers": 2,
   "maxPlayers": 4,
   "isFinal": true

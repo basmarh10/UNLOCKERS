@@ -4,8 +4,9 @@
  * Les MP3 sont dans phone/public/audio et les textes dans docs/outils/narration-relais.json.
  * Si la lecture du MP3 échoue, le téléphone essaie la synthèse vocale du navigateur.
  */
+import { followCaptions } from '../../modules/kit/captions.js';
 
-/** Textes de Kleïs. La clé donne le nom du MP3, sauf telegram, conservé sans voix. */
+/** Textes de Kleïs. La clé donne le nom du MP3. */
 export const NARRATION = Object.freeze({
   agence:
     "Agents ? Vous me recevez ? Parfait. Ici Kleïs, du bureau des analyses. C'est un appel hors protocole, donc je fais vite. Vous le savez : il n'existe qu'une seule trame temporelle. Quand quelqu'un change le passé, une branche apparaît. Si on la laisse pousser, elle en crée d'autres, et elle déchire toute la trame. Depuis des semaines, j'en vois partout. Un fusil d'assaut à Waterloo. Un téléphone dans une tombe maya. Et le lendemain, tout a disparu de mes rapports. La hiérarchie dit que je me fais des films. Alors je vous contacte, vous. Les seuls en qui j'ai confiance. Je ne pourrai tenir la ligne temporelle intacte que quelques minutes par mission. Chaque erreur fait grossir la branche. À la troisième, je ne peux plus vous ramener : vous devenez des variants. Et les variants, l'Agence les élimine. Chacun de vous ne voit qu'une partie de la vérité. Alors parlez-vous. Tout le temps. Bon, vous êtes prêts ? C'est parti. Initialisation de la séquence de saut temporel. Trois... deux... un... hypervitesse !",
@@ -23,8 +24,6 @@ export const NARRATION = Object.freeze({
     "Le bureau de Kuroda. Un coffre, et sur la porte, un boulier. Le code, c'est le numéro du lot de sérum envoyé à Nankin. Il est dans le registre, mais écrit en chiffres de marchands. L'un de vous sait quelle ligne compte, un autre sait lire ces chiffres. Parlez-vous, réglez le boulier, et tirez la poignée.",
   'apres-abacus':
     "Ouvert ! Le lot de sérum est là, entier. Il ne partira jamais pour Nankin. Maintenant, la poudre bleue. Je lance l'analyse. Alors là. Du bleu outremer, broyé à l'huile de noix. Une recette des ateliers de Florence, vers 1500. Ce pigment n'a rien à faire à Shanghai. Le fournisseur de Gu Sanye est passé par Florence avant de venir ici. Et à cette époque, un seul atelier faisait ce mélange : celui de Léonard de Vinci. Accrochez-vous. Saut temporel dans trois, deux, un.",
-  telegram:
-    'Un télégramme chiffré était cousu dans la doublure du parrain. Décodez-le pour savoir où partira le sérum.',
   'epoque-florence-1503':
     "OK, liaison rétablie. Tout le monde est entier ? Bien. Florence, 1503. L'atelier de Léonard de Vinci sent la cire, le bois et la térébenthine. Léonard rentre d'une année au service de César Borgia, comme ingénieur militaire. Et j'ai un problème. Un manuscrit vient d'apparaître dans nos archives. Léonard y écrit que le grand oiseau prendra son envol du mont Ceceri, et remplira le monde de stupeur. Dans la vraie histoire, ce vol n'a jamais eu lieu. Cette fois, la machine est prête, et l'essai est prévu ce soir. Si Borgia obtient une machine volante, la branche avale l'Italie entière. Arrêtez ça.",
   codex:
@@ -57,8 +56,6 @@ export const NARRATION = Object.freeze({
     "Bonsoir, agents. Bonsoir, Kleïs. Tu aurais mieux fait d'écouter ta hiérarchie. Vous croyez protéger la trame temporelle. Elle n'a rien de sacré. Elle a simplement été écrite par d'autres, avant moi. Le sérum, je le vendais à l'Unité 1644. La machine volante, à César Borgia. Chaque tyran que j'aide me doit sa victoire. Et dans quelques siècles, toutes ces dettes arrivent au même endroit : chez moi. Qui tient le passé tient l'avenir. Machiavel l'avait compris : mieux vaut être craint qu'aimé. Mais assez parlé. Le noyau est lancé. Dans quelques minutes, chaque époque recevra mon cadeau, la trame sera la mienne, et votre Agence n'aura jamais existé. Adieu, agents.",
   'directeur-f':
     "Bonsoir, agents. Bonsoir, Kleïs. Tu aurais mieux fait d'écouter ta hiérarchie. Vous croyez protéger la trame temporelle. Elle n'a rien de sacré. Elle a simplement été écrite par d'autres, avant moi. Le sérum, je le vendais à l'Unité 1644. La machine volante, à César Borgia. Chaque tyran que j'aide me doit sa victoire. Et dans quelques siècles, toutes ces dettes arrivent au même endroit : chez moi. Qui tient le passé tient l'avenir. Machiavel l'avait compris : mieux vaut être craint qu'aimé. Mais assez parlé. Le noyau est lancé. Dans quelques minutes, chaque époque recevra mon cadeau, la trame sera la mienne, et votre Agence n'aura jamais existé. Adieu, agents.",
-  vault:
-    "Il ne bluffe pas, le compteur d'anomalies s'affole ! Tout part du coffre au fond de la salle ! Dernier verrou : chacun tourne son anneau, mais c'est un autre qui connaît votre symbole, et il ne peut que vous le décrire avec des mots. Parlez ! Quand vous êtes prêts, maintenez tous ensemble. Tous. En même temps !",
   override:
     "Il ne bluffe pas, le compteur d'anomalies s'affole ! Le noyau est dans son coffre, au fond de la salle. Quatre commandes, et vos consignes sont croisées : chacun a sur son écran les ordres d'un autre. Lisez-les à voix haute ! Et attention. Il est encore dans le système, il va essayer de vous piéger. Tout ce qui vient de lui porte sa marque : un losange. Ce losange, vous ne lui obéissez pas. Jamais.",
   victoire:
@@ -105,19 +102,23 @@ export function narrateIfIdle(key) {
 /**
  * Lit un texte du narrateur : le MP3 s'il existe, sinon la synthèse vocale du navigateur.
  * @param {keyof typeof NARRATION} key
+ * @param {(card: string) => void} [onCaption]
  * @returns {Promise<void>} Résolue à la fin de la lecture ou à son arrêt.
  */
-export function narrate(key) {
+export function narrate(key, onCaption) {
   const text = NARRATION[key];
-  if (!text || key === 'telegram') return Promise.resolve();
+  if (!text) return Promise.resolve();
   stopNarration();
   const audio = new Audio(`${import.meta.env.BASE_URL}audio/${key}.mp3`);
   return new Promise((resolve) => {
     let fallback = false;
+    /** @type {(() => void) | undefined} */
+    let stopCaptions;
     const playback = {
       audio,
       finish() {
         clearTimeout(timeout);
+        stopCaptions?.();
         if (current === playback) current = null;
         resolve();
       },
@@ -128,6 +129,8 @@ export function narrate(key) {
       if (current !== playback || fallback) return;
       fallback = true;
       audio.pause();
+      stopCaptions?.();
+      if (onCaption) stopCaptions = followCaptions(text, null, onCaption);
       speak(text, playback.finish);
     };
     audio.addEventListener(
@@ -138,7 +141,11 @@ export function narrate(key) {
       { once: true },
     );
     audio.addEventListener('error', onError, { once: true });
-    audio.play().catch(onError);
+    void audio.play().then(() => {
+      if (current === playback && !fallback && onCaption) {
+        stopCaptions = followCaptions(text, audio, onCaption);
+      }
+    }, onError);
   });
 }
 

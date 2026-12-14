@@ -168,12 +168,12 @@ describe('Game : hook tick des modules', () => {
   it('un module final résolu par son chrono fait gagner la partie', () => {
     const room = roomWith(2);
     const game = new Game(room, {
-      registry: [makeTimedModule('vault', { isFinal: true, ticksToSolve: 1 })],
+      registry: [makeTimedModule('final', { isFinal: true, ticksToSolve: 1 })],
       rules: DEFAULT_RULES,
       seed: 1,
     });
     game.start();
-    game.act('P2', 'vault', { type: 'arm' });
+    game.act('P2', 'final', { type: 'arm' });
     expect(game.tick()).toBe(true);
     expect(game.over).toMatchObject({ result: 'won', reason: 'final_solved', time: 1 });
   });

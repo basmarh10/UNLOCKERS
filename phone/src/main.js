@@ -138,19 +138,12 @@ socket.on('disconnect', () => {
 
 /**
  * Le bouton lance une écoute locale qui peut continuer après la fermeture de l'interlude.
- * @param {(options: { text?: string, completion: number }) => Promise<void>} show
+ * @param {(options: import('./interlude.js').InterludeOptions) => Promise<void>} show
  * @param {Voice} key
  * @param {number} completion
  */
 function showTransition(show, key, completion) {
-  const text = NARRATION[key];
-  const closed = show({ text, completion });
-  if (text && key !== 'telegram') {
-    document
-      .querySelector('.interlude .il-row')
-      ?.prepend(h('button', { type: 'button', onclick: () => narrate(key) }, '🔊 Réécouter'));
-  }
-  return closed;
+  return show({ text: NARRATION[key], completion, replay: (onCaption) => narrate(key, onCaption) });
 }
 
 /**
@@ -209,8 +202,7 @@ socket.on(EVENTS.PLAYER_VIEW, (payload) => {
       transition.story = false;
     }
     state.page = 'game';
-    // Mode histoire : une énigme à la fois, les autres verrouillées. Gardé jusqu'à la fin de
-    // la partie (au coffre, plus rien n'est verrouillé).
+    // Garder le mode histoire jusqu'à la fin, même quand le final est déverrouillé.
     const modules = payload.modules ?? [];
     transition.story ||=
       modules.some((/** @type {any} */ m) => m.status === MODULE_STATUS.LOCKED) &&
@@ -504,8 +496,7 @@ function gamePage() {
   const lamps = Array.from({ length: maxErrors }, (_, i) =>
     h('i', { class: i < state.errors ? 'on' : '' }),
   );
-  // Un conteneur par module, gardé d'un rendu à l'autre : le module peut mettre à jour
-  // son DOM au lieu de le recréer (ex. bouton maintenu du coffre-fort).
+  // Le module garde son conteneur pour mettre à jour son DOM à chaque rendu.
   const key = focused ?? '_none';
   let container = moduleBoxes.get(key);
   if (!container) {
@@ -582,7 +573,6 @@ function gamePage() {
       { class: 'module-head' },
       h('h2', { class: 'module-title' }, focused ? (MODULE_NAMES[focused] ?? focused) : ''),
       focused &&
-        focused !== 'telegram' &&
         focused in NARRATION &&
         h(
           'button',
@@ -646,6 +636,9 @@ function endPage() {
 }
 
 function render() {
+  const epoch = state.page === 'game' && MODULE_EPOCHS[state.view?.focusedModuleId];
+  if (epoch) document.documentElement.dataset.epoch = epoch;
+  else delete document.documentElement.dataset.epoch;
   const pages = { join: joinPage, lobby: lobbyPage, game: gamePage, end: endPage };
   const scroll = window.scrollY;
   app.replaceChildren(pages[state.page]());

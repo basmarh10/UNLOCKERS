@@ -283,8 +283,7 @@ export class Game {
    * appelés ; leurs résultats sont dans `tickResults`. Renvoie `true` si cette seconde
    * termine la partie (chrono à 0, ou module final résolu par son chrono).
    *
-   * Pendant une pause, rien n'avance, ni le chrono ni les minuteries des modules : sinon le
-   * maintien de 3 s du coffre-fort pourrait aboutir pendant qu'un joueur est absent.
+   * La pause gèle le chrono et les minuteries, dont les pièges des ordres croisés.
    * Attention à l'ordre : je fais tourner les modules AVANT de tester le chrono. Si le final
    * s'ouvre pendant la toute dernière seconde, `over` est déjà « gagné » et on ne le
    * transforme pas en défaite au temps (`finish` ignore le deuxième appel).
@@ -309,7 +308,7 @@ export class Game {
     return true;
   }
 
-  /** Appelle le hook `tick` des modules actifs (ex. maintien de 3 s du coffre-fort). */
+  /** Appelle le hook `tick` des modules actifs (ex. pièges des ordres croisés). */
   tickModules() {
     for (const module of this.modules) {
       if (this.over) return;

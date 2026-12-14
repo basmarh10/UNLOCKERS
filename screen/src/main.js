@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import './style.css';
 // Polices auto-hébergées (hors ligne, marche sur Render) : remplace le <link> Google Fonts
 // de index.html. Graisses réellement utilisées dans le code (titres/boutons en 400, textes
-// normaux en 400/600, `fontStyle: 'bold'` du coffre/hologrammes/Lobby en 700).
+// normaux en 400/600 et les textes en gras en 700).
 import '@fontsource/limelight';
 import '@fontsource/special-elite';
 import '@fontsource/ibm-plex-sans/400.css';
