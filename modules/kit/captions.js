@@ -2,9 +2,11 @@
 /**
  * Sous-titres de Kleïs, un carton à la fois.
  * 1. On découpe le texte en phrases, regroupées par deux au plus (110 caractères maximum).
- * 2. Pendant la lecture, currentTime / duration donne la position dans le texte.
+ * 2. La position dans le texte suit la lecture avec une légère avance.
  * 3. On affiche le carton qui contient cette position.
  */
+
+const CAPTION_LEAD_SECONDS = 0.6;
 
 /** Découpe un texte en cartons de sous-titres. @param {string} text */
 export function splitCaptions(text, max = 110) {
@@ -62,7 +64,7 @@ export function followCaptions(text, audio, show) {
   const update = () => {
     const card =
       audio && hasDuration()
-        ? captionAt(cards, audio.currentTime / audio.duration)
+        ? captionAt(cards, (audio.currentTime + CAPTION_LEAD_SECONDS) / audio.duration)
         : (cards[Math.min(fallback, cards.length - 1)] ?? '');
     if (card === visible) return;
     visible = card;
