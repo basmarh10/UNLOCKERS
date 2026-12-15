@@ -30,6 +30,56 @@ describe('Game : pause, retour, redistribution', () => {
 
   beforeEach(() => setup(3));
 
+  it('narration : chrono, module, actions et focus gelés sans pause', () => {
+    setup(3, [makeTimedModule('timed'), makeTestModule('final', { isFinal: true })]);
+    game.act('P1', 'timed', { type: 'arm' });
+    expect(game.setNarrationHold(true)).toBe(true);
+    expect(game.isPaused).toBe(false);
+    expect(game.gameState().narrating).toBe(true);
+    expect(game.playerView('P1')).toMatchObject({ narrating: true, paused: false });
+    game.tick();
+    expect(game.timeLeft).toBe(300);
+    expect(game.tickResults).toEqual([]);
+    const refused = { ok: false, code: ERROR_CODES.INVALID_ACTION };
+    expect(game.act('P1', 'timed', { type: 'arm' })).toEqual(refused);
+    expect(game.focus('P1', 'timed')).toEqual(refused);
+
+    expect(game.setNarrationHold(false)).toBe(true);
+    expect(game.setNarrationHold(false)).toBe(false);
+    expect(game.focus('P1', 'timed').ok).toBe(true);
+    expect(game.act('P1', 'timed', { type: 'arm' }).ok).toBe(true);
+    game.tick();
+    expect(game.timeLeft).toBe(299);
+    expect(game.tickResults).toEqual([{ moduleId: 'timed', result: 'ok' }]);
+  });
+
+  it('narration : la révélation reste gelée après une pause et une reconnexion', () => {
+    game.revealLeft = 2;
+    game.setNarrationHold(true);
+    game.pauseManually();
+    game.pause('P2');
+    game.resumeManually();
+    game.playerBack('P2');
+    game.tick();
+    expect(game.revealLeft).toBe(2);
+    expect(game.elapsed).toBe(0);
+    game.setNarrationHold(false);
+    game.tick();
+    expect(game.revealLeft).toBe(1);
+  });
+
+  it('narration : reprise automatique après 150 s même en cas de doublon', () => {
+    game.setNarrationHold(true);
+    clock += 149_999;
+    expect(game.setNarrationHold(true)).toBe(false);
+    game.tick();
+    expect(game.timeLeft).toBe(300);
+    clock += 1;
+    game.tick();
+    expect(game.isNarrating).toBe(false);
+    expect(game.timeLeft).toBe(299);
+  });
+
   it('pause : échéance à +60 s, chrono gelé, actions et focus refusés', () => {
     expect(game.pause('P2')).toBe(1_000 + 60_000);
     expect(game.isPaused).toBe(true);
@@ -118,6 +168,7 @@ describe('Game : pause, retour, redistribution', () => {
     const lobby = new Game(roomWith(2), { registry: TEST_MODULES, rules: DEFAULT_RULES });
     expect(lobby.pause('P1')).toBeNull();
     expect(lobby.pauseManually()).toBe(false);
+    expect(lobby.setNarrationHold(true)).toBe(false);
   });
 
   it('départ définitif : la place disparaît, la partie reprend, redistributed', () => {
@@ -163,11 +214,14 @@ describe('Game : pause, retour, redistribution', () => {
 
   it('moins de 2 joueurs restants : défaite not_enough_players', () => {
     setup(2);
+    game.setNarrationHold(true);
     game.pause('P2');
     game.dropSlot('P2');
     expect(room.status).toBe('lost');
     expect(game.over).toMatchObject({ result: 'lost', reason: 'not_enough_players' });
     expect(game.isPaused).toBe(false);
+    expect(game.isNarrating).toBe(false);
+    expect(game.setNarrationHold(true)).toBe(false);
   });
 
   it('redistribute est appelé sur les modules non résolus avec les places restantes', () => {

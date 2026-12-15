@@ -59,6 +59,27 @@ describe('Socket.IO : pause, reconnexion, redistribution, Rejouer', () => {
 
   afterEach(() => server?.close());
 
+  it('seul l’écran peut signaler la narration, sans déclencher de pause', async () => {
+    await startGame(['Ana', 'Bob']);
+    const denied = once(phones.P1, EVENTS.ERROR);
+    phones.P1.emit(EVENTS.GAME_NARRATION, { active: true });
+    expect((await denied).code).toBe('INVALID_ACTION');
+    const invalid = once(screen, EVENTS.ERROR);
+    screen.emit(EVENTS.GAME_NARRATION, { active: 'false' });
+    expect((await invalid).code).toBe('INVALID_PAYLOAD');
+
+    const silence = expectSilence(phones.P1, EVENTS.GAME_PAUSED);
+    const state = once(screen, EVENTS.GAME_STATE);
+    const view = once(phones.P1, EVENTS.PLAYER_VIEW);
+    screen.emit(EVENTS.GAME_NARRATION, { active: true });
+    expect(await state).toMatchObject({ narrating: true, manualPause: false, paused: [] });
+    expect(await view).toMatchObject({ narrating: true, paused: false });
+    const resumed = once(phones.P1, EVENTS.PLAYER_VIEW);
+    screen.emit(EVENTS.GAME_NARRATION, { active: false });
+    expect((await resumed).narrating).toBe(false);
+    await silence;
+  });
+
   it('seul l’écran de la salle peut mettre en pause et reprendre', async () => {
     await startGame(['Ana', 'Bob']);
     let error = once(phones.P1, EVENTS.ERROR);
@@ -215,7 +236,13 @@ describe('Socket.IO : pause, reconnexion, redistribution, Rejouer', () => {
       );
       screen.emit(EVENTS.GAME_RESTART, {});
       const s = await state;
-      expect(s).toMatchObject({ timeLeft: 300, errors: 0, paused: [], manualPause: false });
+      expect(s).toMatchObject({
+        timeLeft: 300,
+        errors: 0,
+        paused: [],
+        manualPause: false,
+        narrating: false,
+      });
       expect(s.players.map((p) => p.slot)).toEqual(['P1', 'P2', 'P3']);
       expect(s.modules).toHaveLength(first.modules.length);
       for (const view of await Promise.all(views)) expect(view.view).not.toBeNull();

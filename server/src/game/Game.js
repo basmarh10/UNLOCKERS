@@ -67,6 +67,7 @@ import { createRng, randomSeed } from './rng.js';
 
 /** Mode histoire : secondes pendant lesquelles une énigme résolue reste à l'écran. */
 export const STORY_REVEAL_SECONDS = 4;
+const NARRATION_HOLD_MAX_MS = 150_000;
 
 export class Game {
   /**
@@ -110,6 +111,8 @@ export class Game {
     this.waitingFor = new Map();
     /** Pause demandée depuis l'écran commun (bouton PAUSE ou touche P). */
     this.manualPause = false;
+    /** Début du récit en ms. @type {number | null} */
+    this.narrationHoldSince = null;
     /** Résultats produits par les modules lors du dernier `tick()`. @type {TickResult[]} */
     this.tickResults = [];
     /** Des infos ont été redistribuées depuis le début de la pause en cours (`game:resumed`). */
@@ -119,6 +122,17 @@ export class Game {
   /** La partie est en pause : pause manuelle, ou joueur déconnecté qu'on attend encore. */
   get isPaused() {
     return this.manualPause || this.waitingFor.size > 0;
+  }
+
+  get isNarrating() {
+    return this.narrationHoldSince !== null;
+  }
+
+  /** @param {boolean} active */
+  setNarrationHold(active) {
+    if (active === this.isNarrating || (active && !this.isPlaying)) return false;
+    this.narrationHoldSince = active ? this.now() : null;
+    return true;
   }
 
   /** Mode histoire : énigmes dans l'ordre des époques, chrono par énigme. */
@@ -159,6 +173,7 @@ export class Game {
     this.rng = rng;
     this.waitingFor.clear();
     this.manualPause = false;
+    this.narrationHoldSince = null;
     this.slots = players.map((p) => p.slot);
     const story = this.isStory;
     const picked = story
@@ -207,7 +222,8 @@ export class Game {
    * @returns {{ ok: true, changed: boolean } | Refusal}
    */
   focus(_slot, moduleId) {
-    if (!this.isPlaying || this.isPaused) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
+    if (!this.isPlaying || this.isPaused || this.isNarrating)
+      return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     const module = this.moduleById(moduleId);
     if (!module) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     if (module.status === MODULE_STATUS.LOCKED)
@@ -239,7 +255,8 @@ export class Game {
    * @returns {{ ok: true, result: import('@unlockers/shared/types.js').ActionResult } | Refusal}
    */
   act(slot, moduleId, action) {
-    if (!this.isPlaying || this.isPaused) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
+    if (!this.isPlaying || this.isPaused || this.isNarrating)
+      return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     if (!this.slots.includes(slot)) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
     const module = this.moduleById(moduleId);
     if (!module) return { ok: false, code: ERROR_CODES.INVALID_ACTION };
@@ -294,7 +311,13 @@ export class Game {
    */
   tick() {
     this.tickResults = [];
-    if (!this.isPlaying || this.isPaused) return false;
+    // Sécurité si l'écran ne signale jamais la fin de l'histoire.
+    if (
+      this.narrationHoldSince !== null &&
+      this.now() - this.narrationHoldSince >= NARRATION_HOLD_MAX_MS
+    )
+      this.narrationHoldSince = null;
+    if (!this.isPlaying || this.isPaused || this.isNarrating) return false;
     this.elapsed += 1;
     // Mode histoire : l'énigme résolue reste affichée quelques secondes (révélation, animation),
     // chrono figé, puis on ouvre la suivante.
@@ -477,6 +500,7 @@ export class Game {
     if (this.over) return;
     this.waitingFor.clear();
     this.manualPause = false;
+    this.narrationHoldSince = null;
     this.room.status = result === GAME_RESULT.WON ? GAME_STATUS.WON : GAME_STATUS.LOST;
     this.endedAt = this.now();
     this.over = {
@@ -506,6 +530,7 @@ export class Game {
       players: this.room.publicPlayers(),
       paused: this.pausedSlots(),
       manualPause: this.manualPause,
+      narrating: this.isNarrating,
     };
   }
 
@@ -525,6 +550,7 @@ export class Game {
           ? focused.definition.viewFor(focused.state, slot, [...this.slots])
           : null,
       paused: this.isPaused,
+      narrating: this.isNarrating,
       timeLeft: this.timeLeft,
       errors: this.errors,
       maxErrors: this.rules.maxErrors,

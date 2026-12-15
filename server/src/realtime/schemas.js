@@ -17,6 +17,9 @@ const roomCode = z.string().transform(normalizeRoomCode).pipe(z.string().length(
 /** `screen:join` */
 export const screenJoinSchema = z.object({ code: roomCode });
 
+/** `game:narration` */
+export const narrationSchema = z.object({ active: z.boolean() });
+
 /** `player:join` */
 export const playerJoinSchema = z.object({
   code: roomCode,

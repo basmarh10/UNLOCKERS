@@ -1,15 +1,18 @@
 // @ts-check
 import { NARRATION } from '../../phone/src/narration.js';
-import { getNarrationAudio, onNarrationAudioChange, setAmbientDucked } from './audio.js';
+import {
+  getNarrationAudio,
+  isMuted,
+  onMuteChange,
+  onNarrationAudioChange,
+  setAmbientDucked,
+} from './audio.js';
 import { callScreen } from '../../modules/kit/call.js';
 import { followCaptions, showCaption } from '../../modules/kit/captions.js';
 import { themeFor } from './epochTheme.js';
 
 /** @typedef {keyof typeof NARRATION} Voice */
 /** @typedef {{ key: Voice, story: boolean, epoch: string | null }} Cue */
-
-export const FIRST_STORY_EPOCH = 'shanghai-1941';
-const BRIEFING_AUDIO_TIMEOUT_MS = 10_000;
 
 /** @type {Record<string, string>} */
 const files = import.meta.glob('../../phone/public/audio/*.mp3', {
@@ -33,6 +36,8 @@ let call = null;
 /** Voix jouées sur l'écran d'appel. @param {string} key */
 const isCallVoice = (key) =>
   key === 'agence' ||
+  key === 'victoire' ||
+  key === 'defaite' ||
   key.startsWith('epoque-') ||
   key === 'apres-holograms' ||
   key.startsWith('directeur-');
@@ -96,11 +101,9 @@ let current;
 /** @type {HTMLAudioElement | null} */
 let player = null;
 let paused = false;
-let briefingPlayed = false;
-/** @type {(() => void) | undefined} */
-let briefingDone;
-/** @type {ReturnType<typeof setTimeout> | undefined} */
-let briefingTimeout;
+let storyActive = false;
+/** @type {Set<(active: boolean) => void>} */
+const storyListeners = new Set();
 /** @type {HTMLElement | undefined} */
 let subtitle;
 /** @type {HTMLParagraphElement | undefined} */
@@ -135,8 +138,8 @@ function buildSubtitle() {
     /* Appel plus petit et centré : on voit encore le décor derrière. */
     /* Deux classes : sinon .call (kit) impose position: relative et l'appel écrase le canvas. */
     .call.relay-call {
-      position: fixed; z-index: 40; top: 8vh; left: 50%; transform: translateX(-50%);
-      width: min(880px, 72vw); height: 60vh;
+      position: fixed; z-index: 40; top: 19vh; left: 50%; transform: translateX(-50%);
+      box-sizing: border-box; width: min(880px, 72vw); height: 52vh;
     }
   `;
   document.head.append(style);
@@ -148,7 +151,7 @@ function buildSubtitle() {
   subtitleName.className = 'relay-name';
   subtitleText = document.createElement('p');
   const hint = document.createElement('small');
-  hint.textContent = 'Espace : passer la voix';
+  hint.textContent = 'Espace : passer la voix · Entrée : tout passer';
   subtitle.append(subtitleName, subtitleText, hint);
   document.body.append(subtitle);
 }
@@ -183,29 +186,30 @@ function nextVoice() {
   syncNarration();
 }
 
-function watchBriefingAudio() {
-  if (!briefingDone) return;
-  clearTimeout(briefingTimeout);
-  briefingTimeout = setTimeout(nextVoice, BRIEFING_AUDIO_TIMEOUT_MS);
+function skipAll() {
+  queue.length = 0;
+  nextVoice();
 }
 
-function finishBriefing() {
-  const done = briefingDone;
-  if (!done) return;
-  resetNarration();
-  briefingPlayed = true;
-  done();
+/** @param {(active: boolean) => void} callback */
+export function onStoryNarration(callback) {
+  storyListeners.add(callback);
+  return () => storyListeners.delete(callback);
 }
 
-function syncNarration() {
+async function syncNarration() {
+  const active = Boolean(current?.story || queue.some((cue) => cue.story));
+  if (active !== storyActive) {
+    storyActive = active;
+    for (const listener of storyListeners) listener(active);
+  }
   if (!current && queue.length === 0) {
     updateCall(null);
-    finishBriefing();
     return;
   }
+  // En pause ou en reconnexion, garder la voix et le gel.
   const audio = paused ? null : getNarrationAudio();
   if (!audio) {
-    if (briefingDone) return finishBriefing();
     player?.pause();
     showSubtitle();
     updateCall(null);
@@ -215,33 +219,30 @@ function syncNarration() {
     player = audio;
     player.addEventListener('ended', nextVoice);
     player.addEventListener('error', nextVoice);
-    player.addEventListener('timeupdate', watchBriefingAudio);
   }
   if (!current) {
     current = queue.shift();
     if (!current) return;
     audio.src = voiceUrl(current.key);
-    watchBriefingAudio();
   }
   if (!audio.paused) return;
 
   const cue = current;
-  void audio.play().then(
-    () => {
-      if (current === cue && !audio.paused) {
-        showSubtitle(cue, audio);
-        updateCall(cue);
-      }
-    },
-    (error) => {
-      // Une pause ou un changement de voix peut interrompre ce play() avant son démarrage.
-      if (current === cue && (briefingDone || error.name !== 'AbortError')) nextVoice();
-    },
-  );
+  try {
+    await audio.play();
+  } catch {
+    if (current === cue && !paused && getNarrationAudio()) nextVoice();
+    return;
+  }
+  if (current === cue && !audio.paused) {
+    showSubtitle(cue, audio);
+    updateCall(cue);
+  }
 }
 
 /** Les voix d'histoire attendent leur tour. @param {...string} keys */
 export function queueNarration(...keys) {
+  if (isMuted() || !getNarrationAudio()) return;
   const available = /** @type {Voice[]} */ (keys.filter((key) => voiceUrl(key)));
   if (available.length === 0) return;
   if (current && !current.story) stopVoice();
@@ -249,25 +250,9 @@ export function queueNarration(...keys) {
   syncNarration();
 }
 
-/** @param {Parameters<typeof setCallContext>[0]} players @param {() => void} onDone */
-export function playBriefing(players, onDone) {
-  resetNarration();
-  briefingPlayed = false;
-  briefingDone = onDone;
-  setCallContext(players, null);
-  queueNarration('agence', `epoque-${FIRST_STORY_EPOCH}`);
-  if (!current && queue.length === 0) finishBriefing();
-}
-
-export function consumeBriefing() {
-  const played = briefingPlayed;
-  briefingPlayed = false;
-  return played;
-}
-
 /** Une alerte cède la place à l'histoire et ne reste pas en attente. @param {Voice} key */
 export function playNarrationAlert(key) {
-  if (paused || queue.length > 0 || current?.story || !getNarrationAudio()) return;
+  if (paused || storyActive || isMuted() || !getNarrationAudio()) return;
   stopVoice();
   queue.push({ key, story: false, epoch: voiceEpoch(key) });
   syncNarration();
@@ -281,20 +266,18 @@ export function setNarrationPaused(value) {
 }
 
 export function resetNarration() {
-  clearTimeout(briefingTimeout);
-  briefingTimeout = undefined;
-  briefingDone = undefined;
-  queue.length = 0;
   paused = false;
-  stopVoice();
-  updateCall(null);
+  skipAll();
 }
 
 onNarrationAudioChange(syncNarration);
+onMuteChange(() => {
+  if (isMuted()) skipAll();
+});
 globalThis.document?.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && briefingDone) {
+  if (event.key === 'Enter' && storyActive) {
     event.preventDefault();
-    if (!event.repeat) finishBriefing();
+    if (!event.repeat) skipAll();
     return;
   }
   if (event.code !== 'Space' || !current) return;

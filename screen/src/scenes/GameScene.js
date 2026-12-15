@@ -17,8 +17,7 @@ import {
   offMuteChange,
 } from '../audio.js';
 import {
-  consumeBriefing,
-  FIRST_STORY_EPOCH,
+  onStoryNarration,
   playNarrationAlert,
   queueNarration,
   resetNarration,
@@ -137,7 +136,7 @@ function drawCompass(g, cx, cy, r, color, alpha) {
 
 /**
  * Double cadre or du panneau de pause (mêmes proportions que EndScene.js#drawDoubleFrame,
- * pour un habillage cohérent — dupliqué ici, GameScene.js n'importe pas EndScene.js).
+ * pour un habillage cohérent).
  * @param {Phaser.GameObjects.Graphics} g
  * @param {number} cx
  * @param {number} cy
@@ -286,7 +285,16 @@ export class GameScene extends Phaser.Scene {
       if (!event.repeat) this.togglePause();
     };
     this.input.keyboard?.on('keydown-P', onPauseKey);
+    let narrating = false;
+    const reportNarration = (/** @type {boolean} */ active) => {
+      narrating = active;
+      if (!this.endSequencePlayed && this.pendingState?.status === GAME_STATUS.PLAYING)
+        this.socket.emit(EVENTS.GAME_NARRATION, { active });
+    };
+    const unsubscribe = onStoryNarration(reportNarration);
     this.updateNarration(this.pendingState);
+    // Après rechargement, le navigateur peut bloquer la reprise audio.
+    if (this.pendingState?.narrating && !narrating) reportNarration(false);
 
     this.events.once('shutdown', () => {
       this.socket.off(EVENTS.GAME_STATE, this.onGameState);
@@ -297,6 +305,7 @@ export class GameScene extends Phaser.Scene {
       stopAmbient();
       // La réplique de fin continue sur la scène suivante jusqu'à sa fin ou jusqu'à Rejouer.
       if (!this.endSequencePlayed) resetNarration();
+      unsubscribe();
       if (this.updateMuteIcon) offMuteChange(this.updateMuteIcon);
     });
   }
@@ -323,9 +332,7 @@ export class GameScene extends Phaser.Scene {
       // Un changement d'onglet entre deux modules actifs ne fait pas avancer l'histoire.
       if (!previous || solved.some((m) => m.id === previous)) {
         const keys = [];
-        const briefed = !previous && consumeBriefing();
-        if (briefed) this.narrationEpoch = FIRST_STORY_EPOCH;
-        if (!briefed && !previous && solved.length === 0 && state.errors === 0) keys.push('agence');
+        if (!previous && solved.length === 0 && state.errors === 0) keys.push('agence');
         if (previous) keys.push(`apres-${previous}`);
         if (previous === 'holograms') {
           keys.push(directorVoice(state.modules.find((m) => m.id === 'holograms')));
@@ -362,7 +369,7 @@ export class GameScene extends Phaser.Scene {
 
   /**
    * Fond en dégradé avec boussole, vignettage entre le module et le HUD, et léger
-   * scintillement (désactivé si `prefers-reduced-motion`) — repris de `dev-stage.js`.
+   * scintillement (désactivé si `prefers-reduced-motion`).
    */
   buildBackdrop() {
     this.backdrop = this.add.graphics();
@@ -422,6 +429,15 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(1, 0)
       .setDepth(HUD_DEPTH);
     this.lamps = this.add.graphics().setDepth(HUD_DEPTH);
+    this.narrationLabel = this.add
+      .text(W - 28, 88, 'KLEÏS PARLE · CHRONO GELÉ', {
+        fontFamily: FONT_BODY,
+        fontSize: '11px',
+        color: '#e8dcc0',
+        backgroundColor: '#0b0f0e',
+      })
+      .setOrigin(1, 0)
+      .setDepth(HUD_DEPTH);
 
     // Coupure du son : touche M (voir audio.js) ou ce petit bouton texte, coin bas-droit.
     this.muteIcon = this.add
@@ -608,6 +624,7 @@ export class GameScene extends Phaser.Scene {
   applyState(state) {
     if (!state) return;
     this.applyTick(state.timeLeft);
+    this.narrationLabel.setVisible(Boolean(state.narrating));
 
     this.lamps.clear();
     if (state.maxErrors > 0) {
@@ -697,7 +714,7 @@ export class GameScene extends Phaser.Scene {
       // Affiche un repère quand le module n'a pas de rendu écran.
       this.renderWith(id, () => {
         this.add
-          .text(W / 2, H / 2, `${MODULE_NAMES[id] ?? id}\n— écran à venir`, {
+          .text(W / 2, H / 2, `${MODULE_NAMES[id] ?? id}\nÉcran à venir`, {
             fontFamily: FONT_BODY,
             fontSize: '20px',
             color: '#8f9c94',

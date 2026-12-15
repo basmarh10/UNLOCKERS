@@ -17,6 +17,7 @@ export const SCREEN_EVENTS = Object.freeze({
   START_GAME: 'game:start',
   PAUSE_GAME: 'game:pause',
   RESUME_GAME: 'game:resume',
+  NARRATION: 'game:narration',
   /** `{}` : rejouer avec la même salle et les mêmes joueurs. */
   RESTART_GAME: 'game:restart',
 });
@@ -64,6 +65,7 @@ export const EVENTS = Object.freeze({
   GAME_START: SCREEN_EVENTS.START_GAME,
   GAME_PAUSE: SCREEN_EVENTS.PAUSE_GAME,
   GAME_RESUME: SCREEN_EVENTS.RESUME_GAME,
+  GAME_NARRATION: SCREEN_EVENTS.NARRATION,
   GAME_RESTART: SCREEN_EVENTS.RESTART_GAME,
 
   PLAYER_JOIN: PHONE_EVENTS.JOIN,

@@ -26,6 +26,7 @@ import { Game } from '../game/Game.js';
 import {
   moduleActionSchema,
   moduleFocusSchema,
+  narrationSchema,
   playerJoinSchema,
   screenJoinSchema,
 } from './schemas.js';
@@ -160,9 +161,10 @@ export function registerHandlers(
     const timer = setInterval(() => {
       const game = room.game;
       if (!game) return stopTimer(room.code);
-      if (game.isPaused) return; // chrono gelé pendant une pause
+      const wasNarrating = game.isNarrating;
       const ended = game.tick();
-      io.to(room.code).emit(EVENTS.GAME_TICK, { timeLeft: game.timeLeft });
+      if (game.isNarrating) return;
+      if (!game.isPaused) io.to(room.code).emit(EVENTS.GAME_TICK, { timeLeft: game.timeLeft });
       // Résultats du chrono d'un module (ex. collision avec un drone).
       // Un `ok` (compte à rebours qui avance) ne passe que par game:state / player:view :
       // pas de module:result, sinon animations et vibrations à chaque seconde.
@@ -180,7 +182,7 @@ export function registerHandlers(
         store.saveGame(room);
         store.saveModules(room);
         broadcastGame(room);
-      }
+      } else if (wasNarrating) broadcastGame(room);
     }, tickMs);
     timers.set(room.code, timer);
   };
@@ -427,6 +429,14 @@ export function registerHandlers(
       if (room.status !== GAME_STATUS.LOBBY) return fail(ERROR_CODES.GAME_STARTED);
       const error = launchGame(room);
       if (error) fail(error);
+    });
+
+    socket.on(EVENTS.GAME_NARRATION, (payload) => {
+      const room = currentScreenRoom();
+      if (!room?.game) return fail(ERROR_CODES.INVALID_ACTION);
+      const parsed = narrationSchema.safeParse(payload);
+      if (!parsed.success) return fail(ERROR_CODES.INVALID_PAYLOAD);
+      if (room.game.setNarrationHold(parsed.data.active)) broadcastGame(room);
     });
 
     socket.on(EVENTS.GAME_PAUSE, () => {

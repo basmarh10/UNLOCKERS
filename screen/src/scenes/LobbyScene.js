@@ -8,10 +8,9 @@
  *
  * Le routeur (`sceneRouter.js`) la démarre au premier `lobby:update` avec
  * `{ players, canStart, socket, room }`. Ensuite, elle écoute elle-même les `lobby:update`
- * suivants sur le socket partagé. « Lancer » joue le briefing puis envoie `game:start`.
+ * suivants sur le socket partagé. « Lancer » envoie `game:start`.
  */
 import { EVENTS } from '@unlockers/shared';
-import { consumeBriefing, playBriefing, resetNarration } from '../narrator.js';
 import { lobbySlots, lobbyStatus, shortAddress } from './lobbySummary.js';
 
 export const LOBBY_SCENE_KEY = 'LobbyScene';
@@ -70,7 +69,6 @@ export const LobbyScene = {
     scene.lobbyData = data;
     scene.lobby = { players: data.players ?? [], canStart: Boolean(data.canStart) };
     scene.startRequested = false;
-    scene.briefing = false;
   },
 
   create() {
@@ -85,16 +83,14 @@ export const LobbyScene = {
       scene.refreshLobby?.();
     };
     const onError = () => {
-      if (!scene.startRequested || scene.briefing) return;
+      if (!scene.startRequested) return;
       // Lancement refusé (ex. un joueur vient de partir) : on réactive le bouton.
-      consumeBriefing();
       scene.startRequested = false;
       scene.refreshLobby?.();
     };
     data.socket.on(EVENTS.LOBBY_UPDATE, onLobby);
     data.socket.on(EVENTS.ERROR, onError);
     scene.events.once('shutdown', () => {
-      if (scene.briefing) resetNarration();
       data.socket.off(EVENTS.LOBBY_UPDATE, onLobby);
       data.socket.off(EVENTS.ERROR, onError);
       scene.refreshLobby = null;
@@ -237,13 +233,8 @@ function drawLobby(scene, data) {
   button.on('pointerdown', () => {
     if (!scene.lobby.canStart || scene.startRequested) return;
     scene.startRequested = true;
-    scene.briefing = true;
     scene.refreshLobby();
-    playBriefing(scene.lobby.players, () => {
-      scene.briefing = false;
-      scene.refreshLobby();
-      data.socket.emit(EVENTS.GAME_START, {});
-    });
+    data.socket.emit(EVENTS.GAME_START, {});
   });
 
   scene.refreshLobby = () => {
@@ -267,12 +258,11 @@ function drawLobby(scene, data) {
         card.box.setStrokeStyle(2, Number.parseInt(color.slice(1), 16), s.connected ? 0.8 : 0.3);
       }
     });
-    message.setText(scene.briefing ? 'Entrée : commencer la mission' : status.message);
+    message.setText(status.message);
 
     const enabled = status.canStart && !scene.startRequested;
     button.setAlpha(enabled ? 1 : 0.35);
-    const pendingLabel = scene.briefing ? 'BRIEFING…' : 'LANCEMENT…';
-    label.setText(scene.startRequested ? pendingLabel : 'LANCER LA MISSION');
+    label.setText(scene.startRequested ? 'LANCEMENT…' : 'LANCER LA MISSION');
   };
   scene.refreshLobby();
 }
