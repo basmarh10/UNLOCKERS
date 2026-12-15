@@ -80,6 +80,21 @@ describe('Socket.IO : pause, reconnexion, redistribution, Rejouer', () => {
     await silence;
   });
 
+  it('démo : seul l’écran valide l’énigme affichée', async () => {
+    const started = await startGame(['Ana', 'Bob']);
+    const moduleId = started.focusedModuleId;
+    expect(moduleId).toBeTruthy();
+
+    const error = once(phones.P1, EVENTS.ERROR);
+    phones.P1.emit(EVENTS.GAME_SKIP, {});
+    expect((await error).code).toBe('INVALID_ACTION');
+
+    const result = once(phones.P1, EVENTS.MODULE_RESULT);
+    screen.emit(EVENTS.GAME_SKIP, {});
+    expect(await result).toEqual({ moduleId, slot: null, result: 'solved' });
+    expect(server.rooms.get(code).game.moduleById(moduleId).status).toBe('solved');
+  });
+
   it('seul l’écran de la salle peut mettre en pause et reprendre', async () => {
     await startGame(['Ana', 'Bob']);
     let error = once(phones.P1, EVENTS.ERROR);

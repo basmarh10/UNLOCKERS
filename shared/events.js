@@ -18,6 +18,8 @@ export const SCREEN_EVENTS = Object.freeze({
   PAUSE_GAME: 'game:pause',
   RESUME_GAME: 'game:resume',
   NARRATION: 'game:narration',
+  /** `{}` : démo, valide l'énigme affichée (raccourci caché de l'écran commun). */
+  SKIP_MODULE: 'game:skip',
   /** `{}` : rejouer avec la même salle et les mêmes joueurs. */
   RESTART_GAME: 'game:restart',
 });
@@ -66,6 +68,7 @@ export const EVENTS = Object.freeze({
   GAME_PAUSE: SCREEN_EVENTS.PAUSE_GAME,
   GAME_RESUME: SCREEN_EVENTS.RESUME_GAME,
   GAME_NARRATION: SCREEN_EVENTS.NARRATION,
+  GAME_SKIP: SCREEN_EVENTS.SKIP_MODULE,
   GAME_RESTART: SCREEN_EVENTS.RESTART_GAME,
 
   PLAYER_JOIN: PHONE_EVENTS.JOIN,

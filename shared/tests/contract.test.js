@@ -17,7 +17,7 @@ import {
 } from '@unlockers/shared';
 
 describe('contrat v1 : événements', () => {
-  it('contient exactement les 19 événements du plan', () => {
+  it('contient exactement les 20 événements du plan', () => {
     expect(Object.values(EVENTS).sort()).toEqual(
       [
         'screen:join',
@@ -26,6 +26,7 @@ describe('contrat v1 : événements', () => {
         'game:pause',
         'game:resume',
         'game:narration',
+        'game:skip',
         'player:join',
         'module:focus',
         'module:action',

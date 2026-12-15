@@ -49,7 +49,7 @@
  * @property {string} code
  */
 
-/** `game:start`, `game:restart`, `game:pause` et `game:resume` : pas de données (`{}`). */
+/** `game:start`, `game:restart`, `game:pause`, `game:resume` et `game:skip` : pas de données (`{}`). */
 /** @typedef {Record<string, never>} EmptyPayload */
 
 /** `game:narration` : début ou fin de l'histoire sur l'écran commun. */
