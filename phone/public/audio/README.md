@@ -5,8 +5,8 @@ française Victoria (`O31r762Gb3WFygrEOGh0`) d'ElevenLabs, modèle `eleven_v3`, 
 (Creative), graine 2091, puis accélérée x1,2 avec `ffmpeg -filter:a atempo=1.2`.
 
 Le Directeur (scène après les hologrammes) : `directeur-h.mp3` avec la voix
-`UBXZKOKbt62aLQHhc1Jm`, stabilité 0,5, accélérée x1,1. `directeur-f.mp3` avec la voix
-Harmonie (`obmcfXCePmPgsNsLIWIj`), mêmes réglages.
+`UBXZKOKbt62aLQHhc1Jm`, stabilité 0,5, accélérée x1,1. Le Cartographe démasqué est
+toujours un homme : il n'y a qu'une voix du Directeur.
 
 Le Cartographe (pièges du final, `modules/override/assets/cartographe-*.mp3`) : voix du
 Directeur, puis `ffmpeg -filter:a "asetrate=44100*0.9,aresample=44100,atempo=1.2,aecho=0.8:0.7:20:0.35"`.

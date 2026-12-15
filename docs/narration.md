@@ -12,7 +12,7 @@ Kleïs est l’analyste qui guide les agents. Le Directeur de l’Agence prend l
 | `codex.mp3`, `pigments.mp3`, `gears.mp3`                                            | Briefings de Florence.                                                                                  |
 | `drones.mp3`, `melody.mp3`, `holograms.mp3`                                         | Briefings de Néo-Paris.                                                                                 |
 | `apres-<id>.mp3`                                                                    | Révélation après une énigme d’époque, avant la suivante.                                                |
-| `directeur-h.mp3`, `directeur-f.mp3`                                                | Intrusion du Directeur ou de la Directrice après les hologrammes.                                       |
+| `directeur-h.mp3`                                                                   | Intrusion du Directeur après les hologrammes (le Cartographe est toujours un homme).                    |
 | `override.mp3`                                                                      | Briefing des ordres croisés et avertissement sur les pièges.                                            |
 | `erreur.mp3`, `derniere-chance.mp3`, `trente-secondes.mp3`                          | Alertes pendant l’énigme.                                                                               |
 | `victoire.mp3`, `defaite.mp3`                                                       | Répliques de fin de partie.                                                                             |

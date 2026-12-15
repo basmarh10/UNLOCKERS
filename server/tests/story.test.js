@@ -57,6 +57,17 @@ function solveFocused(game) {
 }
 
 describe('mode histoire', () => {
+  it("l'énigme finale repart avec un compteur d'erreurs vierge", () => {
+    const game = startGame(2);
+    const first = /** @type {any} */ (game.moduleById(game.focusedModuleId));
+    game.act(game.slots[0], first.id, { type: 'guess', value: 'faux' });
+    expect(game.errors).toBe(1);
+    let guard = 0;
+    while (!game.moduleById(game.focusedModuleId)?.isFinal && guard++ < 10) solveFocused(game);
+    expect(game.moduleById(game.focusedModuleId)?.isFinal).toBe(true);
+    expect(game.errors).toBe(0);
+  });
+
   it("suit l'ordre Shanghai, Florence, Néo-Paris puis le final, sans module sans époque", () => {
     const game = startGame(2);
     expect(game.modules.map((m) => m.id)).toEqual(['shanghai-a', 'florence-a', 'paris-a', 'final']);

@@ -10,6 +10,7 @@ import {
   playDisconnect,
   setAmbientEpoch,
   setAmbientPlaying,
+  setAmbientTension,
   stopAmbient,
   isMuted,
   toggleMute,
@@ -24,19 +25,6 @@ import {
   setCallContext,
   setNarrationPaused,
 } from '../narrator.js';
-
-/**
- * Voix du Directeur selon le fondateur démasqué aux hologrammes (mêmes noms que
- * modules/holograms/server.js) : directeur-f pour une femme, directeur-h sinon.
- */
-const FEMALE_FOUNDERS = new Set(['Ada Ferrand', 'Mei Tanaka', 'Lucia Moreau', 'Sofia Lind']);
-
-/** @param {any} module */
-function directorVoice(module) {
-  const view = module?.view;
-  const name = view?.unmasked ? view.founders?.[view.unmasked - 1]?.name : null;
-  return FEMALE_FOUNDERS.has(name) ? 'directeur-f' : 'directeur-h';
-}
 
 /** Clé stable : cette scène restera la nôtre (les énigmes viendront la remplir, pas la remplacer). */
 export const GAME_SCENE_KEY = 'GameScene';
@@ -88,9 +76,12 @@ const moduleIdOf = (/** @type {string} */ path) => path.split('/').at(-2) ?? pat
 const MODULE_NAMES = {};
 /** @type {Record<string, string>} */
 const MODULE_EPOCHS = {};
+/** Énigmes finales (`isFinal`), jouées sur la musique de tension. */
+const FINAL_MODULES = new Set();
 for (const [path, mod] of Object.entries(configFiles)) {
   MODULE_NAMES[moduleIdOf(path)] = mod.default?.name ?? moduleIdOf(path);
   if (mod.default?.epoch) MODULE_EPOCHS[moduleIdOf(path)] = mod.default.epoch;
+  if (/** @type {any} */ (mod.default)?.isFinal) FINAL_MODULES.add(moduleIdOf(path));
 }
 
 /** Rendu écran de chaque module, découvert automatiquement (`modules/<id>/screen.js`). */
@@ -233,6 +224,7 @@ export class GameScene extends Phaser.Scene {
       if (this.pendingState) this.pendingState = { ...this.pendingState, timeLeft };
       if (this.hudReady) this.applyTick(timeLeft);
       this.checkNarrationTime(timeLeft);
+      this.updateTension(timeLeft);
       // Le tic-tac ne vient que d'ici (jamais de applyState) : un seul son par seconde, et
       // aucun pendant une pause (chrono gelé côté serveur).
       const second = Math.floor(timeLeft);
@@ -340,9 +332,8 @@ export class GameScene extends Phaser.Scene {
         const keys = [];
         if (!previous && solved.length === 0 && state.errors === 0) keys.push('agence');
         if (previous) keys.push(`apres-${previous}`);
-        if (previous === 'holograms') {
-          keys.push(directorVoice(state.modules.find((m) => m.id === 'holograms')));
-        }
+        // Le Cartographe démasqué est toujours un homme (modules/holograms/server.js).
+        if (previous === 'holograms') keys.push('directeur-h');
         const epoch = MODULE_EPOCHS[active.id];
         if (epoch && epoch !== this.narrationEpoch) {
           this.narrationEpoch = epoch;
@@ -701,7 +692,18 @@ export class GameScene extends Phaser.Scene {
       // On coupe l'ambiance pendant une pause ou pendant la mélodie.
       if (module) setAmbientEpoch(MODULE_EPOCHS[module.id]);
       setAmbientPlaying(!paused && module?.id !== 'melody');
+      this.finalActive = Boolean(module && FINAL_MODULES.has(module.id));
+      this.updateTension(state.timeLeft);
     }
+  }
+
+  /**
+   * Musique de tension pendant la dernière minute du chrono et pendant l'énigme finale.
+   * @param {number} timeLeft
+   */
+  updateTension(timeLeft) {
+    if (this.endSequencePlayed) return;
+    setAmbientTension(Boolean(this.finalActive) || (timeLeft > 0 && timeLeft <= 60));
   }
 
   /**
