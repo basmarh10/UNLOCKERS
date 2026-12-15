@@ -53,6 +53,22 @@ const NAMES = [
   'Rami Haddad',
   'Sofia Lind',
 ];
+/** Le Cartographe est le Directeur : toujours un homme (une seule voix, directeur-h). */
+const MEN = new Set(['Ilyas Okoro', 'Viktor Hale', 'Rami Haddad']);
+
+/**
+ * Place un nom d'homme sur l'hologramme du Cartographe (5 noms sur 7 : il y en a toujours un).
+ * @param {string[]} names
+ * @param {number} target
+ */
+function maleCartographer(names, target) {
+  const man = names.findIndex((name) => MEN.has(name));
+  if (man !== -1 && !MEN.has(names[target])) {
+    [names[target], names[man]] = [names[man], names[target]];
+  }
+  return names;
+}
+
 const ORIGINS = [
   'Shanghai, 1941',
   'Florence, 1503',
@@ -147,7 +163,7 @@ export default {
     const { items, target, clues } = buildLineup(rng, ATTRIBUTES, n <= 2 ? 3 : 4);
     return {
       founders: /** @type {Founder[]} */ (items),
-      names: shuffle(rng, NAMES).slice(0, 5),
+      names: maleCartographer(shuffle(rng, NAMES).slice(0, 5), target),
       target,
       clues: /** @type {(keyof Founder)[]} */ (clues),
       memoriesBySlot: distributeMemories(clues, slots),

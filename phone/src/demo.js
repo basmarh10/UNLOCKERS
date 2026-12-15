@@ -356,18 +356,7 @@ function closeTransition() {
  */
 /** Agents de l'appel avec Kleïs (pseudos de démo). @type {Array<{ slot: string, name: string }>} */
 let callAgents = [];
-/** Vue écran des hologrammes résolus, pour choisir la voix du Directeur. @type {any} */
-let lastHologram = null;
 const DEMO_NAMES = ['Alan', 'Sara', 'Basma', 'Yanis'];
-const FEMALE_FOUNDERS = new Set(['Ada Ferrand', 'Mei Tanaka', 'Lucia Moreau', 'Sofia Lind']);
-const directorKey = () => {
-  const name = lastHologram?.unmasked
-    ? lastHologram.founders?.[lastHologram.unmasked - 1]?.name
-    : null;
-  return /** @type {keyof typeof NARRATION} */ (
-    FEMALE_FOUNDERS.has(name) ? 'directeur-f' : 'directeur-h'
-  );
-};
 
 async function voiceTransition(key, name, epoch, next = false) {
   let passed = false;
@@ -658,7 +647,6 @@ async function playPuzzle(puzzle, slots, rng, index, total, lose) {
   if (solved) {
     await wait(REVEAL_SECONDS * 1000);
     elapsed += REVEAL_SECONDS;
-    if (id === 'holograms') lastHologram = server.screenView(state);
     return 'solved';
   }
   log('Temps écoulé.', 'error');
@@ -738,7 +726,6 @@ async function start(automatic) {
   updateControls();
   try {
     callAgents = slots.map((slot, i) => ({ slot, name: DEMO_NAMES[i] ?? slot }));
-    lastHologram = null;
     await voiceTransition('agence', 'Appel entrant');
     for (const [index, puzzle] of story.entries()) {
       const outcome = await playPuzzle(puzzle, slots, rng, index, story.length, lose);
@@ -752,7 +739,7 @@ async function start(automatic) {
         if (NARRATION[key]) {
           await voiceTransition(key, next.config.name, undefined, true);
           if (puzzle.config.id === 'holograms') {
-            await voiceTransition(directorKey(), 'Intrusion sur la ligne', undefined, true);
+            await voiceTransition('directeur-h', 'Intrusion sur la ligne', undefined, true);
           }
           continue;
         }

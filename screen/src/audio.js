@@ -1,6 +1,6 @@
 // @ts-check
 import { tone, sfx, PAD_FREQUENCIES } from '../../modules/kit/audio.js';
-import { EPOCH_MUSIC } from '../../modules/kit/music.js';
+import { EPOCH_MUSIC, EPOCH_TENSION } from '../../modules/kit/music.js';
 
 /**
  * Sons de l'écran commun, générés en Web Audio, et voix MP3 de Kleïs.
@@ -268,8 +268,10 @@ const AMBIENT_FADE = 0.6;
 /** Un seul lecteur, raccordé une fois au gain maître (la sourdine passe par lui). */
 /** @type {{ el: HTMLAudioElement, gain: GainNode } | null} */
 let music = null;
-/** @type {string | null} Époque jouée par le lecteur. */
-let musicEpoch = null;
+/** @type {string | null} Piste chargée dans le lecteur. */
+let musicTrack = null;
+/** Musique de tension : dernière minute du chrono et énigme finale. */
+let tension = false;
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let pauseTimer;
 /** @type {string | null} Époque de l'ambiance, conservée pendant le module final. */
@@ -305,7 +307,7 @@ function fadeMusic(target, after) {
 
 function reconcileAmbient() {
   if (!unlocked) return; // rien avant le geste (voir en-tête du fichier)
-  const track = desiredEpoch ? EPOCH_MUSIC[desiredEpoch] : undefined;
+  const track = desiredEpoch ? (tension ? EPOCH_TENSION : EPOCH_MUSIC)[desiredEpoch] : undefined;
   const audible = Boolean(track) && desiredPlaying && !connectionLost;
   if (!audible) {
     fadeMusic(0, () => music?.el.pause());
@@ -313,10 +315,10 @@ function reconcileAmbient() {
   }
   const player = musicPlayer();
   if (!player || !track) return;
-  if (musicEpoch !== desiredEpoch) {
+  if (musicTrack !== track) {
     player.gain.gain.value = 0;
     player.el.src = track;
-    musicEpoch = desiredEpoch;
+    musicTrack = track;
   }
   if (player.el.paused) player.el.play().catch(() => {});
   fadeMusic(AMBIENT_VOLUME * (ambientDucked ? AMBIENT_DUCKING : 1));
@@ -331,6 +333,16 @@ export function setAmbientEpoch(epoch) {
 /** @param {boolean} playing */
 export function setAmbientPlaying(playing) {
   desiredPlaying = playing;
+  reconcileAmbient();
+}
+
+/**
+ * Passe à la musique de tension de l'époque (Florence n'en a pas : sa musique continue).
+ * @param {boolean} on
+ */
+export function setAmbientTension(on) {
+  if (tension === on) return;
+  tension = on;
   reconcileAmbient();
 }
 
@@ -361,4 +373,5 @@ export function stopAmbient() {
   }
   desiredEpoch = null;
   desiredPlaying = true;
+  tension = false;
 }

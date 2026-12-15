@@ -8,6 +8,15 @@ const SLOT_SETS = { 2: ['P1', 'P2'], 3: ['P1', 'P2', 'P3'], 4: ['P1', 'P2', 'P3'
 const make = (seed = 1, n = 3) => holograms.setup({ slots: SLOT_SETS[n], rng: createRng(seed) });
 
 describe('holograms', () => {
+  it('le Cartographe est toujours un homme (une seule voix du Directeur)', () => {
+    const men = ['Ilyas Okoro', 'Viktor Hale', 'Rami Haddad'];
+    for (let seed = 0; seed < 300; seed += 1) {
+      const state = make(seed, 2 + (seed % 3));
+      expect(men).toContain(state.names[state.target]);
+      expect(new Set(state.names).size).toBe(5);
+    }
+  });
+
   for (const n of [2, 3, 4]) {
     it(`un seul fondateur correspond, chaque souvenir compte (${n} joueurs)`, () => {
       for (let seed = 0; seed < 200; seed += 1) {

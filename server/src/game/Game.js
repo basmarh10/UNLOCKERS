@@ -493,7 +493,11 @@ export class Game {
     const final = this.modules.find((m) => m.isFinal);
     const next = this.modules.find((m) => m.status === MODULE_STATUS.LOCKED && !m.isFinal);
     if (next) next.status = MODULE_STATUS.ACTIVE;
-    else if (final?.status === MODULE_STATUS.LOCKED) final.status = MODULE_STATUS.ACTIVE;
+    else if (final?.status === MODULE_STATUS.LOCKED) {
+      final.status = MODULE_STATUS.ACTIVE;
+      // L'énigme finale repart avec un compteur d'erreurs vierge.
+      this.errors = 0;
+    }
     this.timeLeft = this.rules.moduleSeconds ?? this.timeLeft;
     this.focusedModuleId = this.nextActiveModuleId();
     if (this.focusedModuleId)
