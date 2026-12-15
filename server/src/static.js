@@ -38,13 +38,30 @@ export const DEFAULT_STATIC_DIRS = Object.freeze({
  */
 function spa(dir) {
   const router = express.Router();
-  router.use(express.static(dir, { index: 'index.html', maxAge: '1h' }));
+  router.use(express.static(dir, { index: 'index.html', maxAge: '1h', setHeaders: cacheHeaders }));
   // Toute autre URL sans extension → index.html (routes côté client, ?code=XXXX…)
   router.use((req, res, next) => {
     if (req.method !== 'GET' || /\.[a-z0-9]+$/i.test(req.path)) return next();
+    res.set('Cache-Control', NO_CACHE);
     res.sendFile(join(dir, 'index.html'));
   });
   return router;
+}
+
+/** La page est revalidée à chaque visite : après un déploiement, on a tout de suite la nouvelle version. */
+const NO_CACHE = 'no-cache';
+
+/**
+ * Cache des fichiers servis. Les fichiers de `assets/` ont un nom qui change à chaque build
+ * (empreinte Vite) : on peut les garder un an. Les pages HTML, elles, ne sont jamais gardées.
+ * Le reste (sons, images publiques) garde le cache d'une heure.
+ * @param {import('express').Response} res
+ * @param {string} file
+ */
+function cacheHeaders(res, file) {
+  if (file.endsWith('.html')) res.setHeader('Cache-Control', NO_CACHE);
+  else if (/[\\/]assets[\\/]/.test(file))
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
 }
 
 /**

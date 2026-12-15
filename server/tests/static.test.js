@@ -53,6 +53,14 @@ describe('production : un seul serveur sert l’écran, le téléphone et l’AP
     expect((await request(server.app).get('/play/assets/app.js')).text).toContain('TELEPHONE');
   });
 
+  it('cache : la page est toujours revalidée, les fichiers du build gardés longtemps', async () => {
+    for (const url of ['/', '/play/?code=AB2C', '/fin', '/index.html']) {
+      expect((await request(server.app).get(url)).headers['cache-control']).toBe('no-cache');
+    }
+    const asset = await request(server.app).get('/assets/app.js');
+    expect(asset.headers['cache-control']).toContain('immutable');
+  });
+
   it('les routes inconnues sans extension renvoient la page (routes côté client)', async () => {
     expect((await request(server.app).get('/play/lobby')).text).toContain('TELEPHONE');
     expect((await request(server.app).get('/fin')).text).toContain('ECRAN');
