@@ -1,5 +1,6 @@
 // @ts-check
 import { tone, sfx, PAD_FREQUENCIES } from '../../modules/kit/audio.js';
+import { EPOCH_MUSIC } from '../../modules/kit/music.js';
 
 /**
  * Sons de l'écran commun, générés en Web Audio, et voix MP3 de Kleïs.
@@ -9,7 +10,7 @@ import { tone, sfx, PAD_FREQUENCIES } from '../../modules/kit/audio.js';
  * gain maître, donc un son déjà lancé ne peut pas être coupé en vol — seul son déclenchement
  * peut être empêché (sons de moins de 0,5 s, sans conséquence à l'oreille).
  *
- * L'ambiance, l'explosion et Kleïs passent par notre `AudioContext` et son gain maître,
+ * La musique d'époque (MP3), l'explosion et Kleïs passent par notre `AudioContext` et son gain maître,
  * pour pouvoir les couper même en cours de lecture.
  *
  * Le navigateur bloque tout son avant un geste (clic ou touche) : un seul couple d'écouteurs
@@ -256,76 +257,69 @@ export function stopEndJingle() {
   jingleNodes = [];
 }
 
-// ── Ambiance par époque (contexte propre, coupable même en cours) ─────────
+// ── Musique de fond par époque (MP3 choisis, modules/kit/music.js) ─────────
 
-/** @type {Record<string, { freqs: number[], type: OscillatorType, filter: number }>} */
-const EPOCH_VOICES = {
-  'shanghai-1941': { freqs: [110, 164.81], type: 'triangle', filter: 900 },
-  'florence-1503': { freqs: [146.83, 220], type: 'triangle', filter: 1200 },
-  'neo-paris-2087': { freqs: [220, 233.08], type: 'sawtooth', filter: 1600 },
-};
-const AMBIENT_VOLUME = 0.05;
+// Le mixage des MP3 (-20 LUFS) est plus fort que l'ancien bourdonnement synthétique.
+const AMBIENT_VOLUME = 0.35;
 // Alan, 09/12 : la musique gênait la voix de Kleïs, on la baisse beaucoup plus.
 const AMBIENT_DUCKING = 0.12;
-const AMBIENT_FADE = 0.4;
+const AMBIENT_FADE = 0.6;
 
-/** @type {{ oscs: OscillatorNode[], gain: GainNode, epoch: string } | null} */
-let ambientVoice = null;
+/** Un seul lecteur, raccordé une fois au gain maître (la sourdine passe par lui). */
+/** @type {{ el: HTMLAudioElement, gain: GainNode } | null} */
+let music = null;
+/** @type {string | null} Époque jouée par le lecteur. */
+let musicEpoch = null;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let pauseTimer;
 /** @type {string | null} Époque de l'ambiance, conservée pendant le module final. */
 let desiredEpoch = null;
 let desiredPlaying = true;
 let ambientDucked = false;
 
-/** @param {NonNullable<typeof ambientVoice>} voice */
-function stopVoice(voice) {
-  if (!ctx) return;
-  const now = ctx.currentTime;
-  voice.gain.gain.cancelScheduledValues(now);
-  voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
-  voice.gain.gain.linearRampToValueAtTime(0, now + AMBIENT_FADE);
-  voice.oscs.forEach((o) => o.stop(now + AMBIENT_FADE + 0.05));
+function musicPlayer() {
+  const c = ensureContext();
+  if (!c || !masterGain) return null;
+  if (!music) {
+    const el = new Audio();
+    el.loop = true;
+    el.preload = 'auto';
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    c.createMediaElementSource(el).connect(gain).connect(masterGain);
+    music = { el, gain };
+  }
+  return music;
 }
 
-/** @param {string} epoch */
-function startVoice(epoch) {
-  const c = ensureContext();
-  const def = EPOCH_VOICES[epoch];
-  if (!c || !masterGain || !def) return null;
-  const gain = c.createGain();
-  gain.gain.setValueAtTime(0, c.currentTime);
-  gain.gain.linearRampToValueAtTime(AMBIENT_VOLUME, c.currentTime + AMBIENT_FADE);
-  const filter = c.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = def.filter;
-  filter.connect(gain).connect(masterGain);
-  const oscs = def.freqs.map((f) => {
-    const osc = c.createOscillator();
-    osc.type = def.type;
-    osc.frequency.value = f;
-    osc.connect(filter);
-    osc.start();
-    return osc;
-  });
-  return { oscs, gain, epoch };
+/** @param {number} target @param {() => void} [after] */
+function fadeMusic(target, after) {
+  if (!music || !ctx) return;
+  const now = ctx.currentTime;
+  music.gain.gain.cancelScheduledValues(now);
+  music.gain.gain.setValueAtTime(music.gain.gain.value, now);
+  music.gain.gain.linearRampToValueAtTime(target, now + AMBIENT_FADE);
+  clearTimeout(pauseTimer);
+  if (after) pauseTimer = setTimeout(after, AMBIENT_FADE * 1000 + 50);
 }
 
 function reconcileAmbient() {
   if (!unlocked) return; // rien avant le geste (voir en-tête du fichier)
-  if (ambientVoice && ambientVoice.epoch !== desiredEpoch) {
-    stopVoice(ambientVoice);
-    ambientVoice = null;
+  const track = desiredEpoch ? EPOCH_MUSIC[desiredEpoch] : undefined;
+  const audible = Boolean(track) && desiredPlaying && !connectionLost;
+  if (!audible) {
+    fadeMusic(0, () => music?.el.pause());
+    return;
   }
-  if (!ambientVoice && desiredEpoch) {
-    ambientVoice = startVoice(desiredEpoch);
+  const player = musicPlayer();
+  if (!player || !track) return;
+  if (musicEpoch !== desiredEpoch) {
+    player.gain.gain.value = 0;
+    player.el.src = track;
+    musicEpoch = desiredEpoch;
   }
-  if (ambientVoice && ctx) {
-    const volume = AMBIENT_VOLUME * (ambientDucked ? AMBIENT_DUCKING : 1);
-    const target = desiredPlaying && !connectionLost ? volume : 0;
-    const now = ctx.currentTime;
-    ambientVoice.gain.gain.cancelScheduledValues(now);
-    ambientVoice.gain.gain.setValueAtTime(ambientVoice.gain.gain.value, now);
-    ambientVoice.gain.gain.linearRampToValueAtTime(target, now + AMBIENT_FADE);
-  }
+  if (player.el.paused) player.el.play().catch(() => {});
+  fadeMusic(AMBIENT_VOLUME * (ambientDucked ? AMBIENT_DUCKING : 1));
 }
 
 /** @param {string | undefined} epoch */
@@ -360,9 +354,10 @@ export function setConnectionLost(lost) {
 
 /** Coupe net (fin de partie, shutdown de GameScene) : ne doit jamais se superposer après « Rejouer ». */
 export function stopAmbient() {
-  if (ambientVoice) {
-    stopVoice(ambientVoice);
-    ambientVoice = null;
+  if (music) {
+    clearTimeout(pauseTimer);
+    music.gain.gain.value = 0;
+    music.el.pause();
   }
   desiredEpoch = null;
   desiredPlaying = true;
