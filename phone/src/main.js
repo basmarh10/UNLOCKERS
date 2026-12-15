@@ -489,6 +489,7 @@ function voiceMessage(key, label) {
 
 function gamePage() {
   const payload = state.view;
+  const narrating = payload?.narrating === true;
   const focused = payload?.focusedModuleId ?? null;
   const story = transition.story;
   const epoch =
@@ -507,6 +508,7 @@ function gamePage() {
     container = h('div', { class: 'module' });
     moduleBoxes.set(key, container);
   }
+  container.inert = narrating;
   const renderer = focused ? PHONE_MODULES[focused] : null;
   if (renderer && payload.view) {
     renderer.render(container, payload.view, (action) => {
@@ -546,6 +548,8 @@ function gamePage() {
       h('span', { class: 'lamps', 'aria-label': `${state.errors} erreur(s)` }, lamps),
     ),
     state.pause && h('p', { class: 'banner' }, state.pause),
+    narrating &&
+      h('p', { class: 'banner' }, "Kleïs parle : écoutez l'écran commun. Le chrono est gelé."),
     story &&
       h(
         'p',
@@ -564,7 +568,7 @@ function gamePage() {
               type: 'button',
               class: 'tab',
               'aria-pressed': String(m.id === focused),
-              disabled: m.status !== MODULE_STATUS.ACTIVE,
+              disabled: narrating || m.status !== MODULE_STATUS.ACTIVE,
               onclick: () => socket.emit(EVENTS.MODULE_FOCUS, { moduleId: m.id }),
             },
             MODULE_NAMES[m.id] ?? m.id,

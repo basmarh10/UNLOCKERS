@@ -52,6 +52,9 @@
 /** `game:start`, `game:restart`, `game:pause` et `game:resume` : pas de données (`{}`). */
 /** @typedef {Record<string, never>} EmptyPayload */
 
+/** `game:narration` : début ou fin de l'histoire sur l'écran commun. */
+/** @typedef {{ active: boolean }} GameNarrationPayload */
+
 // ─── Téléphone → serveur ──────────────────────────────────────────────────────
 
 /**
@@ -119,6 +122,7 @@
  * @property {PublicPlayer[]} players
  * @property {PausedSlot[]} paused  Joueurs déconnectés qu'on attend
  * @property {boolean} manualPause  Pause demandée depuis l'écran commun
+ * @property {boolean} narrating    Chrono et énigme gelés pendant l'histoire
  */
 
 /**
@@ -143,6 +147,7 @@
  * @property {ModuleSummary[]} modules
  * @property {unknown} view  Résultat de `viewFor(state, slot, slots)` du module en focus
  * @property {boolean} paused  `true` pendant une pause : actions refusées
+ * @property {boolean} narrating  Chrono et énigme gelés pendant l'histoire
  * @property {number} timeLeft  Secondes restantes (le téléphone qui revient n'attend pas le prochain tick)
  * @property {number} errors    Erreurs de l'équipe (le téléphone ne les compte pas lui-même)
  * @property {number} maxErrors Erreurs autorisées avant la défaite
