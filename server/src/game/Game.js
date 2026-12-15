@@ -353,6 +353,19 @@ export class Game {
     }
   }
 
+  /**
+   * Démo : valide l'énigme affichée comme si les joueurs l'avaient résolue.
+   * Refusé pendant une pause, pendant le récit de Kleïs ou sans énigme active.
+   * @returns {string | null} id de l'énigme validée
+   */
+  skipFocused() {
+    if (!this.isPlaying || this.isPaused || this.isNarrating) return null;
+    const module = this.focusedModuleId ? this.moduleById(this.focusedModuleId) : null;
+    if (!module || module.status !== MODULE_STATUS.ACTIVE) return null;
+    this.solve(module);
+    return module.id;
+  }
+
   // ─── Pauses ─────────────────────────────────────────────────────────────────
 
   /** Pause manuelle. @returns {boolean} `true` si la partie vient de passer en pause */

@@ -285,6 +285,11 @@ export class GameScene extends Phaser.Scene {
       if (!event.repeat) this.togglePause();
     };
     this.input.keyboard?.on('keydown-P', onPauseKey);
+    // Démo : Ctrl + Maj + V valide l'énigme affichée (aucun bouton visible).
+    const onSkipKey = (/** @type {KeyboardEvent} */ event) => {
+      if (event.ctrlKey && event.shiftKey && !event.repeat) this.socket.emit(EVENTS.GAME_SKIP, {});
+    };
+    this.input.keyboard?.on('keydown-V', onSkipKey);
     let narrating = false;
     const reportNarration = (/** @type {boolean} */ active) => {
       narrating = active;
@@ -302,6 +307,7 @@ export class GameScene extends Phaser.Scene {
       this.socket.off(EVENTS.MODULE_RESULT, this.onModuleResult);
       this.socket.off(EVENTS.GAME_OVER, this.onGameOver);
       this.input.keyboard?.off('keydown-P', onPauseKey);
+      this.input.keyboard?.off('keydown-V', onSkipKey);
       stopAmbient();
       // La réplique de fin continue sur la scène suivante jusqu'à sa fin ou jusqu'à Rejouer.
       if (!this.endSequencePlayed) resetNarration();

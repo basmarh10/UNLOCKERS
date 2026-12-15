@@ -439,6 +439,25 @@ export function registerHandlers(
       if (room.game.setNarrationHold(parsed.data.active)) broadcastGame(room);
     });
 
+    // Démo : l'écran commun valide l'énigme affichée (Ctrl + Maj + V).
+    socket.on(EVENTS.GAME_SKIP, () => {
+      const room = currentScreenRoom();
+      const game = room?.game;
+      if (!room || !game) return fail(ERROR_CODES.INVALID_ACTION);
+      const moduleId = game.skipFocused();
+      if (!moduleId) return fail(ERROR_CODES.INVALID_ACTION);
+      io.to(room.code).emit(EVENTS.MODULE_RESULT, {
+        moduleId,
+        slot: null,
+        result: ACTION_RESULT.SOLVED,
+      });
+      store.saveGame(room);
+      store.saveModules(room);
+      store.logEvent(room, GAME_EVENT.MODULE_SOLVED, { moduleId, slot: null, skipped: true });
+      if (game.over) endGame(room);
+      else broadcastGame(room);
+    });
+
     socket.on(EVENTS.GAME_PAUSE, () => {
       const room = currentScreenRoom();
       if (!room?.game) return fail(ERROR_CODES.INVALID_ACTION);
