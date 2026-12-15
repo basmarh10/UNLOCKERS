@@ -49,7 +49,7 @@
  * @property {string} code
  */
 
-/** `game:start` et `game:restart` : pas de données (`{}`). */
+/** `game:start`, `game:restart`, `game:pause` et `game:resume` : pas de données (`{}`). */
 /** @typedef {Record<string, never>} EmptyPayload */
 
 // ─── Téléphone → serveur ──────────────────────────────────────────────────────
@@ -117,7 +117,8 @@
  * @property {string | null} focusedModuleId
  * @property {ScreenModule[]} modules
  * @property {PublicPlayer[]} players
- * @property {PausedSlot[]} paused  Joueurs déconnectés qu'on attend (vide = la partie tourne)
+ * @property {PausedSlot[]} paused  Joueurs déconnectés qu'on attend
+ * @property {boolean} manualPause  Pause demandée depuis l'écran commun
  */
 
 /**
@@ -141,7 +142,7 @@
  * @property {string | null} focusedModuleId
  * @property {ModuleSummary[]} modules
  * @property {unknown} view  Résultat de `viewFor(state, slot, slots)` du module en focus
- * @property {boolean} paused  `true` pendant une pause (déconnexion) : actions refusées
+ * @property {boolean} paused  `true` pendant une pause : actions refusées
  * @property {number} timeLeft  Secondes restantes (le téléphone qui revient n'attend pas le prochain tick)
  * @property {number} errors    Erreurs de l'équipe (le téléphone ne les compte pas lui-même)
  * @property {number} maxErrors Erreurs autorisées avant la défaite
@@ -165,9 +166,9 @@
 /**
  * `game:paused` (à tous).
  * @typedef {object} GamePausedPayload
- * @property {'player_disconnected'} reason
- * @property {Slot} slot
- * @property {number} resumeDeadline  Horodatage (ms, epoch) au-delà duquel la partie reprend sans le joueur
+ * @property {'player_disconnected' | 'manual'} reason
+ * @property {Slot | null} slot
+ * @property {number} [resumeDeadline]  Échéance de reconnexion (ms, epoch)
  */
 
 /**

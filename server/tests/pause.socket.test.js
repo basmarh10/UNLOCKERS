@@ -59,6 +59,31 @@ describe('Socket.IO : pause, reconnexion, redistribution, Rejouer', () => {
 
   afterEach(() => server?.close());
 
+  it('seul l’écran de la salle peut mettre en pause et reprendre', async () => {
+    await startGame(['Ana', 'Bob']);
+    let error = once(phones.P1, EVENTS.ERROR);
+    phones.P1.emit(EVENTS.GAME_PAUSE, {});
+    expect((await error).code).toBe('INVALID_ACTION');
+    expect(server.rooms.get(code).game.isPaused).toBe(false);
+
+    const paused = once(phones.P1, EVENTS.GAME_PAUSED);
+    const pausedState = waitFor(screen, EVENTS.GAME_STATE, (s) => s.manualPause);
+    screen.emit(EVENTS.GAME_PAUSE, {});
+    expect(await paused).toEqual({ reason: 'manual', slot: null });
+    expect(await pausedState).toMatchObject({ manualPause: true, paused: [] });
+
+    error = once(phones.P1, EVENTS.ERROR);
+    phones.P1.emit(EVENTS.GAME_RESUME, {});
+    expect((await error).code).toBe('INVALID_ACTION');
+    expect(server.rooms.get(code).game.isPaused).toBe(true);
+
+    const resumed = once(phones.P1, EVENTS.GAME_RESUMED);
+    const resumedState = waitFor(screen, EVENTS.GAME_STATE, (s) => !s.manualPause);
+    screen.emit(EVENTS.GAME_RESUME, {});
+    expect(await resumed).toEqual({ redistributed: false });
+    expect(await resumedState).toMatchObject({ manualPause: false, paused: [] });
+  });
+
   it('déconnexion : game:paused à tous, écran informé, actions refusées', async () => {
     await startGame(['Ana', 'Bob', 'Cy']);
     const paused = waitFor(screen, EVENTS.GAME_PAUSED);
@@ -190,7 +215,7 @@ describe('Socket.IO : pause, reconnexion, redistribution, Rejouer', () => {
       );
       screen.emit(EVENTS.GAME_RESTART, {});
       const s = await state;
-      expect(s).toMatchObject({ timeLeft: 300, errors: 0, paused: [] });
+      expect(s).toMatchObject({ timeLeft: 300, errors: 0, paused: [], manualPause: false });
       expect(s.players.map((p) => p.slot)).toEqual(['P1', 'P2', 'P3']);
       expect(s.modules).toHaveLength(first.modules.length);
       for (const view of await Promise.all(views)) expect(view.view).not.toBeNull();
