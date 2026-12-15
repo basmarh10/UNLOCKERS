@@ -108,15 +108,17 @@ export class Game {
     this.rng = createRng(seed);
     /** Joueurs déconnectés qu'on attend : place → échéance (ms). @type {Map<Slot, number>} */
     this.waitingFor = new Map();
+    /** Pause demandée depuis l'écran commun (bouton PAUSE ou touche P). */
+    this.manualPause = false;
     /** Résultats produits par les modules lors du dernier `tick()`. @type {TickResult[]} */
     this.tickResults = [];
     /** Des infos ont été redistribuées depuis le début de la pause en cours (`game:resumed`). */
     this.redistributedInPause = false;
   }
 
-  /** La partie est en pause : au moins un joueur déconnecté qu'on attend encore. */
+  /** La partie est en pause : pause manuelle, ou joueur déconnecté qu'on attend encore. */
   get isPaused() {
-    return this.waitingFor.size > 0;
+    return this.manualPause || this.waitingFor.size > 0;
   }
 
   /** Mode histoire : énigmes dans l'ordre des époques, chrono par énigme. */
@@ -156,6 +158,7 @@ export class Game {
     const rng = createRng(this.seed);
     this.rng = rng;
     this.waitingFor.clear();
+    this.manualPause = false;
     this.slots = players.map((p) => p.slot);
     const story = this.isStory;
     const picked = story
@@ -327,7 +330,22 @@ export class Game {
     }
   }
 
-  // ─── Déconnexions ───────────────────────────────────────────────────────────
+  // ─── Pauses ─────────────────────────────────────────────────────────────────
+
+  /** Pause manuelle. @returns {boolean} `true` si la partie vient de passer en pause */
+  pauseManually() {
+    if (!this.isPlaying || this.manualPause) return false;
+    if (!this.isPaused) this.redistributedInPause = false;
+    this.manualPause = true;
+    return true;
+  }
+
+  /** Fin de la pause manuelle. @returns {boolean} `true` si la partie repart vraiment */
+  resumeManually() {
+    if (!this.isPlaying || !this.manualPause) return false;
+    this.manualPause = false;
+    return !this.isPaused;
+  }
 
   /**
    * Un joueur de la partie se déconnecte : pause jusqu'à son retour ou l'échéance.
@@ -458,6 +476,7 @@ export class Game {
   finish(result, reason) {
     if (this.over) return;
     this.waitingFor.clear();
+    this.manualPause = false;
     this.room.status = result === GAME_RESULT.WON ? GAME_STATUS.WON : GAME_STATUS.LOST;
     this.endedAt = this.now();
     this.over = {
@@ -486,6 +505,7 @@ export class Game {
       })),
       players: this.room.publicPlayers(),
       paused: this.pausedSlots(),
+      manualPause: this.manualPause,
     };
   }
 

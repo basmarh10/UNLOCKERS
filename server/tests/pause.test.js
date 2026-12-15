@@ -50,6 +50,51 @@ describe('Game : pause, retour, redistribution', () => {
     });
   });
 
+  it('pause manuelle : chrono et module gelés, actions et focus refusés jusqu’à la reprise', () => {
+    setup(3, [
+      makeTimedModule('timed', { ticksToSolve: 1 }),
+      makeTestModule('final', { isFinal: true }),
+    ]);
+    const id = game.focusedModuleId;
+    expect(game.act('P1', id, { type: 'arm' }).ok).toBe(true);
+    expect(game.resumeManually()).toBe(false);
+    expect(game.pauseManually()).toBe(true);
+    expect(game.pauseManually()).toBe(false);
+    expect(game.gameState()).toMatchObject({ manualPause: true, paused: [] });
+    expect(game.playerView('P1').paused).toBe(true);
+
+    expect(game.tick()).toBe(false);
+    expect(game.timeLeft).toBe(300);
+    expect(game.tickResults).toEqual([]);
+    expect(game.act('P1', id, { type: 'arm' })).toEqual({
+      ok: false,
+      code: ERROR_CODES.INVALID_ACTION,
+    });
+    expect(game.focus('P1', 'final')).toEqual({ ok: false, code: ERROR_CODES.INVALID_ACTION });
+
+    expect(game.resumeManually()).toBe(true);
+    expect(game.gameState().manualPause).toBe(false);
+    expect(game.playerView('P1').paused).toBe(false);
+    game.tick();
+    expect(game.timeLeft).toBe(299);
+    expect(game.tickResults).toEqual([{ moduleId: id, result: 'solved' }]);
+  });
+
+  it('la reprise attend la fin de la pause manuelle et le retour des joueurs', () => {
+    game.pauseManually();
+    game.pause('P2');
+    expect(game.resumeManually()).toBe(false);
+    expect(game.gameState().manualPause).toBe(false);
+    expect(game.isPaused).toBe(true);
+    expect(game.playerBack('P2')).toBe(true);
+
+    game.pause('P2');
+    expect(game.pauseManually()).toBe(true);
+    expect(game.playerBack('P2')).toBe(false);
+    expect(game.isPaused).toBe(true);
+    expect(game.resumeManually()).toBe(true);
+  });
+
   it('retour à temps : la partie reprend, le chrono repart', () => {
     game.pause('P2');
     expect(game.playerBack('P2')).toBe(true);
@@ -72,6 +117,7 @@ describe('Game : pause, retour, redistribution', () => {
     expect(game.playerBack('P4')).toBe(false);
     const lobby = new Game(roomWith(2), { registry: TEST_MODULES, rules: DEFAULT_RULES });
     expect(lobby.pause('P1')).toBeNull();
+    expect(lobby.pauseManually()).toBe(false);
   });
 
   it('départ définitif : la place disparaît, la partie reprend, redistributed', () => {

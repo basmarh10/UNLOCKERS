@@ -326,6 +326,11 @@ export function registerHandlers(
     const fail = (/** @type {import('@unlockers/shared/types.js').ErrorCode} */ code) =>
       socket.emit(EVENTS.ERROR, errorPayload(code));
 
+    const currentScreenRoom = () => {
+      if (data.role !== 'screen' || !data.code || !socket.rooms.has(screenRoom(data.code))) return;
+      return rooms.get(data.code);
+    };
+
     /** Salle et place du téléphone qui envoie l'événement (undefined si pas un joueur). */
     const currentPlayer = () => {
       if (data.role !== 'phone' || !data.code || !data.playerId) return undefined;
@@ -422,6 +427,23 @@ export function registerHandlers(
       if (room.status !== GAME_STATUS.LOBBY) return fail(ERROR_CODES.GAME_STARTED);
       const error = launchGame(room);
       if (error) fail(error);
+    });
+
+    socket.on(EVENTS.GAME_PAUSE, () => {
+      const room = currentScreenRoom();
+      if (!room?.game) return fail(ERROR_CODES.INVALID_ACTION);
+      if (!room.game.pauseManually()) return;
+      const payload = { reason: PAUSE_REASON.MANUAL, slot: null };
+      io.to(room.code).emit(EVENTS.GAME_PAUSED, payload);
+      store.logEvent(room, GAME_EVENT.PAUSED, payload);
+      broadcastGame(room);
+    });
+
+    socket.on(EVENTS.GAME_RESUME, () => {
+      const room = currentScreenRoom();
+      if (!room?.game) return fail(ERROR_CODES.INVALID_ACTION);
+      if (room.game.resumeManually()) resumeGame(room);
+      else broadcastGame(room);
     });
 
     // « Rejouer » : même salle, mêmes joueurs, nouveaux modules. Les joueurs déconnectés

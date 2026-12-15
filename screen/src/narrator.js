@@ -8,6 +8,9 @@ import { themeFor } from './epochTheme.js';
 /** @typedef {keyof typeof NARRATION} Voice */
 /** @typedef {{ key: Voice, story: boolean, epoch: string | null }} Cue */
 
+export const FIRST_STORY_EPOCH = 'shanghai-1941';
+const BRIEFING_AUDIO_TIMEOUT_MS = 10_000;
+
 /** @type {Record<string, string>} */
 const files = import.meta.glob('../../phone/public/audio/*.mp3', {
   eager: true,
@@ -93,6 +96,11 @@ let current;
 /** @type {HTMLAudioElement | null} */
 let player = null;
 let paused = false;
+let briefingPlayed = false;
+/** @type {(() => void) | undefined} */
+let briefingDone;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let briefingTimeout;
 /** @type {HTMLElement | undefined} */
 let subtitle;
 /** @type {HTMLParagraphElement | undefined} */
@@ -175,26 +183,45 @@ function nextVoice() {
   syncNarration();
 }
 
+function watchBriefingAudio() {
+  if (!briefingDone) return;
+  clearTimeout(briefingTimeout);
+  briefingTimeout = setTimeout(nextVoice, BRIEFING_AUDIO_TIMEOUT_MS);
+}
+
+function finishBriefing() {
+  const done = briefingDone;
+  if (!done) return;
+  resetNarration();
+  briefingPlayed = true;
+  done();
+}
+
 function syncNarration() {
   if (!current && queue.length === 0) {
     updateCall(null);
+    finishBriefing();
     return;
   }
   const audio = paused ? null : getNarrationAudio();
   if (!audio) {
+    if (briefingDone) return finishBriefing();
     player?.pause();
     showSubtitle();
+    updateCall(null);
     return;
   }
   if (!player) {
     player = audio;
     player.addEventListener('ended', nextVoice);
     player.addEventListener('error', nextVoice);
+    player.addEventListener('timeupdate', watchBriefingAudio);
   }
   if (!current) {
     current = queue.shift();
     if (!current) return;
     audio.src = voiceUrl(current.key);
+    watchBriefingAudio();
   }
   if (!audio.paused) return;
 
@@ -208,7 +235,7 @@ function syncNarration() {
     },
     (error) => {
       // Une pause ou un changement de voix peut interrompre ce play() avant son démarrage.
-      if (current === cue && error.name !== 'AbortError') nextVoice();
+      if (current === cue && (briefingDone || error.name !== 'AbortError')) nextVoice();
     },
   );
 }
@@ -220,6 +247,22 @@ export function queueNarration(...keys) {
   if (current && !current.story) stopVoice();
   for (const key of available) queue.push({ key, story: true, epoch: voiceEpoch(key) });
   syncNarration();
+}
+
+/** @param {Parameters<typeof setCallContext>[0]} players @param {() => void} onDone */
+export function playBriefing(players, onDone) {
+  resetNarration();
+  briefingPlayed = false;
+  briefingDone = onDone;
+  setCallContext(players, null);
+  queueNarration('agence', `epoque-${FIRST_STORY_EPOCH}`);
+  if (!current && queue.length === 0) finishBriefing();
+}
+
+export function consumeBriefing() {
+  const played = briefingPlayed;
+  briefingPlayed = false;
+  return played;
 }
 
 /** Une alerte cède la place à l'histoire et ne reste pas en attente. @param {Voice} key */
@@ -238,6 +281,9 @@ export function setNarrationPaused(value) {
 }
 
 export function resetNarration() {
+  clearTimeout(briefingTimeout);
+  briefingTimeout = undefined;
+  briefingDone = undefined;
   queue.length = 0;
   paused = false;
   stopVoice();
@@ -245,7 +291,12 @@ export function resetNarration() {
 }
 
 onNarrationAudioChange(syncNarration);
-document.addEventListener('keydown', (event) => {
+globalThis.document?.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && briefingDone) {
+    event.preventDefault();
+    if (!event.repeat) finishBriefing();
+    return;
+  }
   if (event.code !== 'Space' || !current) return;
   event.preventDefault();
   if (!event.repeat) nextVoice();

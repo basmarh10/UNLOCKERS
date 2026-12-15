@@ -15,6 +15,8 @@ export const SCREEN_EVENTS = Object.freeze({
   JOIN: 'screen:join',
   /** `{}` : lance la partie (≥ 2 joueurs). */
   START_GAME: 'game:start',
+  PAUSE_GAME: 'game:pause',
+  RESUME_GAME: 'game:resume',
   /** `{}` : rejouer avec la même salle et les mêmes joueurs. */
   RESTART_GAME: 'game:restart',
 });
@@ -43,7 +45,7 @@ export const SERVER_EVENTS = Object.freeze({
   MODULE_RESULT: 'module:result',
   /** À tous : chrono, une fois par seconde. Données : `GameTickPayload`. */
   GAME_TICK: 'game:tick',
-  /** À tous : pause sur déconnexion. Données : `GamePausedPayload`. */
+  /** À tous : pause manuelle ou sur déconnexion. Données : `GamePausedPayload`. */
   GAME_PAUSED: 'game:paused',
   /** À tous : reprise. Données : `GameResumedPayload`. */
   GAME_RESUMED: 'game:resumed',
@@ -60,6 +62,8 @@ export const SERVER_EVENTS = Object.freeze({
 export const EVENTS = Object.freeze({
   SCREEN_JOIN: SCREEN_EVENTS.JOIN,
   GAME_START: SCREEN_EVENTS.START_GAME,
+  GAME_PAUSE: SCREEN_EVENTS.PAUSE_GAME,
+  GAME_RESUME: SCREEN_EVENTS.RESUME_GAME,
   GAME_RESTART: SCREEN_EVENTS.RESTART_GAME,
 
   PLAYER_JOIN: PHONE_EVENTS.JOIN,

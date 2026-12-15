@@ -17,12 +17,14 @@ import {
 } from '@unlockers/shared';
 
 describe('contrat v1 : événements', () => {
-  it('contient exactement les 16 événements du plan', () => {
+  it('contient exactement les 18 événements du plan', () => {
     expect(Object.values(EVENTS).sort()).toEqual(
       [
         'screen:join',
         'game:start',
         'game:restart',
+        'game:pause',
+        'game:resume',
         'player:join',
         'module:focus',
         'module:action',

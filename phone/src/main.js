@@ -11,6 +11,7 @@ import {
   GAME_STATUS,
   MODULE_STATUS,
   NICKNAME_MAX_LENGTH,
+  PAUSE_REASON,
   ROOM_CODE_LENGTH,
   isValidRoomCode,
   normalizeRoomCode,
@@ -261,9 +262,12 @@ socket.on(EVENTS.MODULE_RESULT, ({ moduleId, result }) => {
   }
 });
 
-socket.on(EVENTS.GAME_PAUSED, ({ slot }) => {
+socket.on(EVENTS.GAME_PAUSED, ({ reason, slot }) => {
   cancelTransition(); // Le bandeau de pause doit rester visible.
-  state.pause = `${slot} est déconnecté. Partie en pause.`;
+  state.pause =
+    reason === PAUSE_REASON.MANUAL
+      ? "Partie en pause. Elle reprendra depuis l'écran commun."
+      : `${slot} est déconnecté. Partie en pause.`;
   render();
 });
 socket.on(EVENTS.GAME_RESUMED, () => {

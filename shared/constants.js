@@ -72,6 +72,7 @@ export const END_REASON = Object.freeze({
 /** Raison d'une pause (`game:paused.reason`). */
 export const PAUSE_REASON = Object.freeze({
   PLAYER_DISCONNECTED: 'player_disconnected',
+  MANUAL: 'manual',
 });
 
 /** Codes d'erreur envoyés avec l'événement `error`. */

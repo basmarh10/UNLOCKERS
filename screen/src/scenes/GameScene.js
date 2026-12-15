@@ -17,6 +17,8 @@ import {
   offMuteChange,
 } from '../audio.js';
 import {
+  consumeBriefing,
+  FIRST_STORY_EPOCH,
   playNarrationAlert,
   queueNarration,
   resetNarration,
@@ -153,12 +155,7 @@ function drawDoubleFrame(g, cx, cy, w, h) {
   );
 }
 
-/**
- * `game:state`, avec `paused` (origin/backend, pas encore dans `shared/types.js` sur cette branche).
- * @typedef {import('@unlockers/shared/types.js').GameStatePayload & {
- *   paused?: { slot: string, resumeDeadline: number }[]
- * }} GameStateWithPause
- */
+/** @typedef {import('@unlockers/shared/types.js').GameStatePayload} GameState */
 
 /** @param {number} seconds */
 const formatTime = (seconds) => {
@@ -177,11 +174,12 @@ export class GameScene extends Phaser.Scene {
     super(GAME_SCENE_KEY);
   }
 
-  /** @param {{ state: GameStateWithPause, socket: import('socket.io-client').Socket }} data */
+  /** @param {{ state: GameState, socket: import('socket.io-client').Socket }} data */
   init(data) {
     this.socket = data.socket;
     this.pendingState = data.state;
     this.pausedSlots = /** @type {{ slot: string, resumeDeadline: number }[]} */ ([]);
+    this.pausedRowsContainer = undefined;
     /** @type {import('@unlockers/shared/types.js').PublicPlayer[]} pour retrouver un surnom en pause */
     this.players = [];
     /** @type {Set<string>} slots déjà en pause : pour ne jouer le son de déconnexion qu'une fois */
@@ -225,7 +223,7 @@ export class GameScene extends Phaser.Scene {
       this.applyState(this.pendingState);
     });
 
-    /** @param {GameStateWithPause} state */
+    /** @param {GameState} state */
     this.onGameState = (state) => {
       this.pendingState = state;
       this.updateNarration(state);
@@ -237,9 +235,14 @@ export class GameScene extends Phaser.Scene {
       if (this.hudReady) this.applyTick(timeLeft);
       this.checkNarrationTime(timeLeft);
       // Le tic-tac ne vient que d'ici (jamais de applyState) : un seul son par seconde, et
-      // aucun pendant une pause (joueur déconnecté, chrono gelé côté serveur).
+      // aucun pendant une pause (chrono gelé côté serveur).
       const second = Math.floor(timeLeft);
-      if (this.pausedSlots.length === 0 && second <= 30 && second !== this.lastTickedSecond) {
+      if (
+        !this.pendingState?.manualPause &&
+        this.pausedSlots.length === 0 &&
+        second <= 30 &&
+        second !== this.lastTickedSecond
+      ) {
         this.lastTickedSecond = second;
         playTick();
       }
@@ -279,6 +282,10 @@ export class GameScene extends Phaser.Scene {
     this.socket.on(EVENTS.GAME_TICK, this.onGameTick);
     this.socket.on(EVENTS.MODULE_RESULT, this.onModuleResult);
     this.socket.on(EVENTS.GAME_OVER, this.onGameOver);
+    const onPauseKey = (/** @type {KeyboardEvent} */ event) => {
+      if (!event.repeat) this.togglePause();
+    };
+    this.input.keyboard?.on('keydown-P', onPauseKey);
     this.updateNarration(this.pendingState);
 
     this.events.once('shutdown', () => {
@@ -286,6 +293,7 @@ export class GameScene extends Phaser.Scene {
       this.socket.off(EVENTS.GAME_TICK, this.onGameTick);
       this.socket.off(EVENTS.MODULE_RESULT, this.onModuleResult);
       this.socket.off(EVENTS.GAME_OVER, this.onGameOver);
+      this.input.keyboard?.off('keydown-P', onPauseKey);
       stopAmbient();
       // La réplique de fin continue sur la scène suivante jusqu'à sa fin ou jusqu'à Rejouer.
       if (!this.endSequencePlayed) resetNarration();
@@ -293,10 +301,16 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  /** @param {GameStateWithPause} state */
+  togglePause() {
+    const state = this.pendingState;
+    if (this.endSequencePlayed || state?.status !== GAME_STATUS.PLAYING) return;
+    this.socket.emit(state.manualPause ? EVENTS.GAME_RESUME : EVENTS.GAME_PAUSE, {});
+  }
+
+  /** @param {GameState} state */
   updateNarration(state) {
     if (this.endSequencePlayed || state?.status !== GAME_STATUS.PLAYING) return;
-    setNarrationPaused(Boolean(state.paused?.length));
+    setNarrationPaused(Boolean(state.manualPause || state.paused?.length));
     setCallContext(state.players ?? [], MODULE_EPOCHS[state.focusedModuleId ?? '']);
 
     const active = state.modules.find(
@@ -309,7 +323,9 @@ export class GameScene extends Phaser.Scene {
       // Un changement d'onglet entre deux modules actifs ne fait pas avancer l'histoire.
       if (!previous || solved.some((m) => m.id === previous)) {
         const keys = [];
-        if (!previous && solved.length === 0 && state.errors === 0) keys.push('agence');
+        const briefed = !previous && consumeBriefing();
+        if (briefed) this.narrationEpoch = FIRST_STORY_EPOCH;
+        if (!briefed && !previous && solved.length === 0 && state.errors === 0) keys.push('agence');
         if (previous) keys.push(`apres-${previous}`);
         if (previous === 'holograms') {
           keys.push(directorVoice(state.modules.find((m) => m.id === 'holograms')));
@@ -332,6 +348,7 @@ export class GameScene extends Phaser.Scene {
     if (
       this.endSequencePlayed ||
       !id ||
+      state.manualPause ||
       state.paused?.length ||
       timeLeft <= 0 ||
       timeLeft >= 30 ||
@@ -414,11 +431,22 @@ export class GameScene extends Phaser.Scene {
         color: '#8f9c94',
       })
       .setOrigin(1, 1)
-      .setDepth(HUD_DEPTH)
+      .setDepth(PAUSE_DEPTH + 1)
       .setInteractive({ useHandCursor: true });
     this.muteIcon.on('pointerdown', () => toggleMute());
     this.updateMuteIcon = () => this.muteIcon.setText(isMuted() ? 'MUET' : 'SON');
     onMuteChange(this.updateMuteIcon);
+
+    this.pauseButton = this.add
+      .text(W - 62, H - 12, 'PAUSE', {
+        fontFamily: FONT_BODY,
+        fontSize: '12px',
+        color: '#e8dcc0',
+      })
+      .setOrigin(1, 1)
+      .setDepth(PAUSE_DEPTH + 1)
+      .setInteractive({ useHandCursor: true });
+    this.pauseButton.on('pointerdown', () => this.togglePause());
 
     this.pauseOverlay = this.add
       .rectangle(W / 2, H / 2, W, H, 0x050807, 0.78)
@@ -434,24 +462,21 @@ export class GameScene extends Phaser.Scene {
     drawDoubleFrame(frameG, W / 2, H / 2, W * 0.602, H * 0.692);
     drawCompass(frameG, W / 2, H * 0.256, H * 0.065, 0xc9a24a, 1);
     this.pausePanel.add(frameG);
-    this.pausePanel.add(
-      this.add
-        .text(W / 2, H * 0.366, 'OPÉRATION EN PAUSE', {
-          fontFamily: FONT_DISPLAY,
-          fontSize: '28px',
-          color: '#c9a24a',
-        })
-        .setOrigin(0.5),
-    );
-    this.pausePanel.add(
-      this.add
-        .text(W / 2, H * 0.421, 'SIGNAL PERDU', {
-          fontFamily: FONT_TYPE,
-          fontSize: '16px',
-          color: COLOR_ALERT,
-        })
-        .setOrigin(0.5),
-    );
+    this.pauseTitle = this.add
+      .text(W / 2, H * 0.366, 'OPÉRATION EN PAUSE', {
+        fontFamily: FONT_DISPLAY,
+        fontSize: '28px',
+        color: '#c9a24a',
+      })
+      .setOrigin(0.5);
+    this.pauseSignal = this.add
+      .text(W / 2, H * 0.421, 'SIGNAL PERDU', {
+        fontFamily: FONT_TYPE,
+        fontSize: '16px',
+        color: COLOR_ALERT,
+      })
+      .setOrigin(0.5);
+    this.pausePanel.add([this.pauseTitle, this.pauseSignal]);
     /** @type {{ resumeDeadline: number, text: Phaser.GameObjects.Text }[]} */
     this.pausedCountdowns = [];
 
@@ -579,7 +604,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** @param {GameStateWithPause} state */
+  /** @param {GameState} state */
   applyState(state) {
     if (!state) return;
     this.applyTick(state.timeLeft);
@@ -636,10 +661,18 @@ export class GameScene extends Phaser.Scene {
     this.pausedSlotIds = newPausedIds;
     this.pausedSlots = newPausedSlots;
 
-    const paused = this.pausedSlots.length > 0;
+    const manualPause = Boolean(state.manualPause);
+    const waitingForPlayers = this.pausedSlots.length > 0;
+    const paused = manualPause || waitingForPlayers;
+    this.pauseButton.setText(manualPause ? 'REPRENDRE' : 'PAUSE');
     this.pauseOverlay.setVisible(paused);
     this.pausePanel.setVisible(paused);
-    if (paused && pausedChanged) this.rebuildPausedPanel();
+    this.pauseTitle
+      .setText(manualPause ? 'Partie en pause' : 'OPÉRATION EN PAUSE')
+      .setY(H * (manualPause ? 0.5 : 0.366));
+    this.pauseSignal.setVisible(!manualPause);
+    if (waitingForPlayers && pausedChanged) this.rebuildPausedPanel();
+    this.pausedRowsContainer?.setVisible(!manualPause && waitingForPlayers);
     if (!this.endSequencePlayed) {
       // Le module final garde l'ambiance précédente.
       // On coupe l'ambiance pendant une pause ou pendant la mélodie.

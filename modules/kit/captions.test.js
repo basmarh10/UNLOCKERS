@@ -36,6 +36,17 @@ describe('captionAt', () => {
 describe('followCaptions', () => {
   afterEach(() => vi.useRealTimers());
 
+  it('affiche le carton suivant environ 0,6 seconde avant sa limite', () => {
+    const audio = Object.assign(new EventTarget(), { currentTime: 9.3, duration: 19 });
+    const show = vi.fn();
+    const stop = followCaptions('Un. Deux. Oui. Non.', audio, show);
+    expect(show).toHaveBeenLastCalledWith('Un. Deux.');
+    audio.currentTime = 9.5;
+    audio.dispatchEvent(new Event('timeupdate'));
+    expect(show).toHaveBeenLastCalledWith('Oui. Non.');
+    stop();
+  });
+
   it('écoute la position audio et avance toutes les quatre secondes sans durée', () => {
     vi.useFakeTimers();
     const audio = Object.assign(new EventTarget(), { currentTime: 0, duration: NaN });
