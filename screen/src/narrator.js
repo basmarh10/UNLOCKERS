@@ -10,6 +10,7 @@ import {
 import { callScreen } from '../../modules/kit/call.js';
 import { followCaptions, showCaption } from '../../modules/kit/captions.js';
 import { themeFor } from './epochTheme.js';
+import { hideStage, showStage, stageFor } from './transitionStage.js';
 
 /** @typedef {keyof typeof NARRATION} Voice */
 /** @typedef {{ key: Voice, story: boolean, epoch: string | null }} Cue */
@@ -24,9 +25,20 @@ const files = import.meta.glob('../../phone/public/audio/*.mp3', {
 /** @param {string} key */
 const voiceUrl = (key) => files[`../../phone/public/audio/${key}.mp3`];
 
+/** Nom et époque de chaque énigme (`config.json`), pour la scène « énigme résolue ». */
+/** @type {Record<string, { default: { name?: string, epoch?: string } }>} */
+const configs = import.meta.glob('../../modules/*/config.json', { eager: true });
+/** @type {Record<string, { name: string, epoch: string | null }>} */
+const PUZZLES = {};
+for (const [path, mod] of Object.entries(configs)) {
+  const id = path.split('/').at(-2) ?? path;
+  PUZZLES[id] = { name: mod.default?.name ?? id, epoch: mod.default?.epoch ?? null };
+}
+
 /**
- * Écran d'appel (Alan, 09/12) : pendant l'intro, les arrivées d'époque et la scène du
- * Directeur, on voit l'appel vidéo avec Kleïs et les agents (modules/kit/call.js).
+ * Écran d'appel (Alan, 09/12) : pendant le briefing, les énigmes résolues, les sauts
+ * temporels, le Directeur et la fin, on voit l'appel vidéo avec Kleïs et les agents
+ * (modules/kit/call.js), posé sur une scène de transition plein écran (transitionStage.js).
  * @type {{ agents: Array<{ slot: string, name: string }>, epoch: string | null }}
  */
 const callContext = { agents: [], epoch: null };
@@ -36,6 +48,7 @@ let call = null;
 /** Voix jouées sur l'écran d'appel. @param {string} key */
 const isCallVoice = (key) =>
   key === 'agence' ||
+  key.startsWith('apres-') ||
   key === 'victoire' ||
   key === 'defaite' ||
   key.startsWith('epoque-') ||
@@ -62,13 +75,17 @@ let callScene = null;
 
 /** @param {Voice} key */
 function voiceEpoch(key) {
-  if (key === 'agence') return null;
-  return key.startsWith('epoque-') ? key.slice(7) : callContext.epoch;
+  if (key === 'agence' || key === 'victoire' || key === 'defaite') return null;
+  if (key.startsWith('epoque-')) return key.slice(7);
+  // « Énigme résolue » : l'époque de l'énigme qu'on vient de finir, pas de la suivante.
+  if (key.startsWith('apres-')) return PUZZLES[key.slice(6)]?.epoch ?? callContext.epoch;
+  return callContext.epoch;
 }
 
 /** @param {Cue | null} cue */
 function updateCall(cue) {
   if (!cue || !isCallVoice(cue.key)) {
+    hideStage();
     call?.close();
     call = null;
     callScene = null;
@@ -76,6 +93,8 @@ function updateCall(cue) {
   }
   const { key, epoch } = cue;
   const director = isDirectorVoice(key);
+  const puzzle = key.startsWith('apres-') ? PUZZLES[key.slice(6)]?.name : undefined;
+  showStage(stageFor(key, epoch, puzzle), themeFor(epoch).accentCss);
   // Une même scène (intro puis époque, ou révélation puis Directeur) garde le même appel.
   const scene = `${director ? 'directeur' : 'relais'}:${epoch ?? 'agence'}`;
   if (!call || scene !== callScene) {
