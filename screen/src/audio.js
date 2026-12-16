@@ -45,9 +45,34 @@ function ensureContext() {
   return ctx;
 }
 
+/** @type {HTMLElement | null} Bandeau visible tant que le navigateur bloque le son. */
+let soundHint = null;
+
+/**
+ * Le navigateur bloque le son jusqu'au premier clic ou appui de touche dans la page. Après un
+ * rechargement en pleine partie, personne ne clique : on le dit clairement à l'écran.
+ */
+function showSoundHint() {
+  if (unlocked || soundHint) return;
+  soundHint = document.createElement('button');
+  soundHint.type = 'button';
+  soundHint.className = 'sound-hint';
+  soundHint.textContent = '🔇 Cliquez ici pour activer le son';
+  const style = document.createElement('style');
+  style.textContent = `.sound-hint{position:fixed;left:50%;bottom:22px;z-index:60;transform:translateX(-50%);
+    padding:10px 20px;border:1px solid #e0b458;border-radius:999px;background:#120d08e6;color:#f4e6c4;
+    font:600 18px 'IBM Plex Sans','Segoe UI',sans-serif;cursor:pointer;box-shadow:0 6px 24px #000a;
+    animation:sound-hint 1.6s ease-in-out infinite alternate}
+    @keyframes sound-hint{from{opacity:.75}to{opacity:1}}`;
+  document.head.append(style);
+  document.body.append(soundHint);
+}
+
 function unlock() {
   if (unlocked) return;
   unlocked = true;
+  soundHint?.remove();
+  soundHint = null;
   ensureContext()?.resume();
   reconcileAmbient();
   narrationAudioListener?.();
@@ -57,6 +82,7 @@ function unlock() {
 export function initAudio() {
   document.addEventListener('pointerdown', unlock, { once: true });
   document.addEventListener('keydown', unlock, { once: true });
+  showSoundHint();
   document.addEventListener('keydown', (e) => {
     if (e.key === 'm' || e.key === 'M') toggleMute();
   });
